@@ -1,74 +1,156 @@
-import * as T from "three";
-// Low-poly projection for WebViews without accelerated graphics.
+import { BufferGeometry, Matrix4, PerspectiveCamera } from "three";
+type Vertex = {
+  x: number;
+  y: number;
+  z: number;
+  r: number;
+  g: number;
+  b: number;
+};
+const point = (): Vertex => ({ x: 0, y: 0, z: 0, r: 0, g: 0, b: 0 });
+function blend(a: Vertex, b: Vertex, f: number, p: Vertex) {
+  p.x = a.x + f * (b.x - a.x);
+  p.y = a.y + f * (b.y - a.y);
+  p.z = a.z + f * (b.z - a.z);
+  p.r = a.r + f * (b.r - a.r);
+  p.g = a.g + f * (b.g - a.g);
+  p.b = a.b + f * (b.b - a.b);
+  return p;
+}
+// Scanline renderer for Telegram WebViews without WebGL2. Reuse projected vertices,
+// depth and pixel storage. Clip near-plane crossings before perspective division.
 export class SoftwareRenderer {
-  domElement = document.createElement("canvas");
-  ctx = this.domElement.getContext("2d")!;
-  ratio = 1;
-  setPixelRatio(r: number) {
-    this.ratio = r;
+  private ctx: CanvasRenderingContext2D;
+  private depth = new Float32Array(0);
+  private image!: ImageData;
+  private flags = new Uint8Array(0);
+  private vertices: Vertex[] = [];
+  private temp = [point(), point()];
+  private left = point();
+  private right = point();
+  constructor(private canvas: HTMLCanvasElement) {
+    this.ctx = canvas.getContext("2d")!;
+    if (!this.ctx) throw new Error("Canvas unavailable");
   }
-  setSize(w: number, h: number) {
-    const c = this.domElement;
-    c.width = w * this.ratio;
-    c.height = h * this.ratio;
-    c.style.width = w + "px";
-    c.style.height = h + "px";
-  }
-  dispose() {
-    this.domElement.width = 0;
-  }
-  render(scene: T.Scene, camera: T.Camera) {
-    const ctx = this.ctx,
-      { width: w, height: h } = this.domElement;
-    camera.updateMatrixWorld();
-    scene.updateMatrixWorld();
-    ctx.clearRect(0, 0, w, h);
-    const light = new T.Vector3(-0.3, 0.9, 0.5).normalize();
-    const eyes = camera.position.clone().normalize();
-    const meshes = scene.children.filter(
-      (x): x is T.Mesh => x instanceof T.Mesh,
-    );
-    meshes.sort(
-      (a, b) =>
-        a.userData.layer - b.userData.layer ||
-        a.position.dot(eyes) - b.position.dot(eyes),
-    );
-    for (const item of meshes) {
-      const { w: dx, h: dy, d: dz } = item.userData;
-      const v = Array.from({ length: 8 }, (_, i) =>
-        new T.Vector3(
-          i & 1 ? dx / 2 : -dx / 2,
-          i & 2 ? dy / 2 : -dy / 2,
-          i & 4 ? dz / 2 : -dz / 2,
-        )
-          .applyMatrix4(item.matrixWorld)
-          .project(camera),
-      );
-      const faces = [
-        [0, 2, 6, 4],
-        [1, 5, 7, 3],
-        [0, 4, 5, 1],
-        [2, 3, 7, 6],
-        [0, 1, 3, 2],
-        [4, 6, 7, 5],
-      ];
-      faces.forEach((face, i) => {
-        const normal = new T.Vector3()
-          .setComponent(Math.floor(i / 2), i % 2 === 0 ? -1 : 1)
-          .applyQuaternion(item.quaternion);
-        if (normal.dot(eyes) <= 0) return;
-        const material = item.material as
-          T.MeshBasicMaterial | T.MeshStandardMaterial;
-        const color = material.color.clone();
-        if (!(material instanceof T.MeshBasicMaterial))
-          color.multiplyScalar(0.38 + Math.max(0, normal.dot(light)) * 0.83);
-        ctx.fillStyle = color.getStyle();
-        ctx.beginPath();
-        for (const k of face)
-          ctx.lineTo(((1 + v[k].x) * w) / 2, ((1 - v[k].y) * h) / 2);
-        ctx.closePath();
-        ctx.fill();
-      });
+  private triangle(a: Vertex, b: Vertex, c: Vertex) {
+    if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) >= 0) return;
+    if (a.y > b.y) [a, b] = [b, a];
+    if (b.y > c.y) [b, c] = [c, b];
+    if (a.y > b.y) [a, b] = [b, a];
+    const { width: w, height: h, data } = this.image;
+    const until = Math.min(h, c.y);
+    for (let y = Math.max(0, Math.ceil(a.y)); y < until; y++) {
+      const u = y < b.y ? a : b,
+        v = y < b.y ? b : c;
+      let l = blend(a, c, (y - a.y) / (c.y - a.y), this.left);
+      let r = blend(u, v, (y - u.y) / (v.y - u.y), this.right);
+      if (l.x > r.x) [l, r] = [r, l];
+      const dx = 1 / (r.x - l.x),
+        end = Math.min(w, r.x);
+      for (let x = Math.max(0, Math.ceil(l.x)); x < end; x++) {
+        const t = (x - l.x) * dx,
+          iz = l.z + t * (r.z - l.z),
+          index = y * w + x;
+        if (iz <= this.depth[index]) continue;
+        this.depth[index] = iz;
+        const i = index * 4;
+        data[i] = l.r + t * (r.r - l.r);
+        data[i + 1] = l.g + t * (r.g - l.g);
+        data[i + 2] = l.b + t * (r.b - l.b);
+        data[i + 3] = 255;
+      }
     }
+  }
+  render(
+    parts: BufferGeometry[],
+    camera: PerspectiveCamera,
+    w: number,
+    h: number,
+    fast: boolean,
+  ) {
+    const scale = Math.min(
+      fast ? 1 : devicePixelRatio,
+      Math.sqrt((fast ? 290000 : 1750000) / (w * h)),
+      2,
+    );
+    w = Math.round(w * scale);
+    h = Math.round(h * scale);
+    if (!this.image || this.image.width !== w || this.image.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+      this.image = this.ctx.createImageData(w, h);
+      this.depth = new Float32Array(w * h);
+    }
+    this.image.data.fill(0);
+    this.depth.fill(0);
+    const m = new Matrix4().multiplyMatrices(
+      camera.projectionMatrix,
+      camera.matrixWorldInverse,
+    ).elements;
+    const { near } = camera;
+    function divide(v: Vertex) {
+      v.z = 1 / v.z;
+      v.x = ((1 + v.x * v.z) * w) / 2;
+      v.y = ((1 - v.y * v.z) * h) / 2;
+      return v;
+    }
+    function clip(a: Vertex, b: Vertex, p: Vertex) {
+      // a is still in homogeneous coordinates, b has been projected already
+      const t = (near - a.z) / (1 / b.z - a.z);
+      blend(a, b, t, p);
+      p.x = a.x * (1 - t) + (((b.x * 2) / w - 1) / b.z) * t;
+      p.y = a.y * (1 - t) + ((1 - (b.y * 2) / h) / b.z) * t;
+      p.z = near;
+      return divide(p);
+    }
+    for (const g of parts) {
+      const xyz = g.attributes.position.array,
+        col = g.attributes.color.array,
+        ids = g.index!.array;
+      const verts = this.vertices;
+      if (this.flags.length < xyz.length / 3)
+        this.flags = new Uint8Array(xyz.length / 3);
+      const flags = this.flags;
+      for (let i = 0, j = 0; i < xyz.length; i += 3, j++) {
+        const v = (verts[j] ??= point());
+        const x = xyz[i],
+          y = xyz[i + 1],
+          z = xyz[i + 2];
+        v.x = m[0] * x + m[4] * y + m[8] * z + m[12];
+        v.y = m[1] * x + m[5] * y + m[9] * z + m[13];
+        v.z = m[3] * x + m[7] * y + m[11] * z + m[15];
+        v.r = col[i] * 255;
+        v.g = col[i + 1] * 255;
+        v.b = col[i + 2] * 255;
+        flags[j] =
+          (v.z < near ? 1 : 0) |
+          (v.x < -v.z ? 2 : 0) |
+          (v.x > v.z ? 4 : 0) |
+          (v.y < -v.z ? 8 : 0) |
+          (v.y > v.z ? 16 : 0);
+        if (v.z >= near) divide(v);
+      }
+      for (let j = 0; j < ids.length; j += 3) {
+        let i = ids[j],
+          k = ids[j + 1],
+          l = ids[j + 2];
+        if (flags[i] & flags[k] & flags[l]) continue;
+        if (!((flags[i] | flags[k] | flags[l]) & 1)) {
+          this.triangle(verts[i], verts[k], verts[l]);
+          continue;
+        }
+        while (!(flags[i] & 1) || flags[l] & 1) [i, k, l] = [k, l, i];
+        const a = verts[i],
+          b = verts[k],
+          c = verts[l],
+          v = clip(a, c, this.temp[0]);
+        if (flags[k] & 1) this.triangle(v, clip(b, c, this.temp[1]), c);
+        else {
+          this.triangle(v, clip(a, b, this.temp[1]), b);
+          this.triangle(v, b, c);
+        }
+      }
+    }
+    this.ctx.putImageData(this.image, 0, 0);
   }
 }

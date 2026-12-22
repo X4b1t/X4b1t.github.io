@@ -17,6 +17,7 @@ test("Gift, profile, CRM and cancellation", async ({ page }) => {
   await button("Открыть в конструкторе").click();
   await button("Турка").click();
   await page.getByText(/К бронированию ·/).click();
+  await button("VIP-зона").click();
   await button("Стол №6").click();
   await button("Продолжить").click();
   await button("Подтвердить бронь").click();
@@ -26,4 +27,29 @@ test("Gift, profile, CRM and cancellation", async ({ page }) => {
   await button("Отменить бронь").click();
   await button("Да, отменить").click();
   await expect(page.getByText(/Отменено ·/)).toBeVisible();
+});
+test("Booking tour, availability, navigation and guest limit", async ({
+  page,
+}) => {
+  await page.goto("/?booking");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("Основной зал").click();
+  await button("Стол №1").click();
+  await button("Следующий стол").click();
+  await expect(
+    page.getByRole("heading", { name: /Вид из-за стола №/ }),
+  ).toBeVisible();
+  await button("Назад").click();
+  await button("Назад").click();
+  await button("Дата, время и гости").click();
+  for (let i = 2; i < 8; i++) await button("Увеличить").click();
+  await page.getByRole("button", { name: /Показать зал/ }).click();
+  await button("Список столов").click();
+  await expect(button("Стол №1")).toBeDisabled();
+  await button("Стол №6").click();
+  await button("Продолжить").click();
+  await expect(page.getByText(/Гостей — 8/)).toBeVisible();
+  await button("Закрыть").click();
+  await expect(button("Продолжить")).toBeVisible();
 });

@@ -36,7 +36,9 @@ const nav = [
   ["profile", UserRound, "Профиль"],
 ] as const;
 function App() {
-  const [page, set] = useState<Page>("home"),
+  const [page, set] = useState<Page>(
+      new URLSearchParams(location.search).has("booking") ? "reserve" : "home",
+    ),
     [data, show] = useState<View>(),
     [loading, busy] = useState(false),
     [toast, notify] = useState(""),
@@ -147,7 +149,7 @@ function App() {
   const props = { data, send, loading };
   return (
     <>
-      <header>
+      <header hidden={page === "reserve"}>
         <div className="container bar">
           <button className="brand" aria-label="Магма" onClick={back}>
             <img src="./m.svg" alt="" />
@@ -230,7 +232,10 @@ function App() {
         )}
         {page === "gift" && <Present {...props} />}
         {page === "crm" && data.admin && <CRM {...props} />}
-        <footer className="split">
+        <footer
+          style={page === "reserve" ? { display: "none" } : undefined}
+          className="split"
+        >
           <small>
             18+ · {live ? "Магма" : "Демо · данные только на устройстве"}
           </small>

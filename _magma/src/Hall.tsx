@@ -1,215 +1,394 @@
 import { useEffect, useRef, useState } from "react";
 import { SoftwareRenderer } from "./software";
-import * as T from "three";
-import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { RotateCcw, Move3d } from "lucide-react";
-import { tables } from "./domain";
-type Props = {
-  selected: number;
+import {
+  Mesh,
+  Scene,
+  PerspectiveCamera,
+  ShaderMaterial,
+  WebGLRenderer,
+  Vector3,
+} from "three";
+import { buildLounge, seats, zones } from "./lounge";
+import { apply, frame, interpolate, type Viewpoint } from "./camera";
+import { ChevronRight, UsersRound } from "lucide-react";
+import { tables, rooms } from "./domain";
+
+type Props = Viewpoint & {
   disabled: number[];
-  select: (id: number) => void;
+  choose: (zone: number, table: number) => void;
+  reset: number;
+  count: number;
 };
-export default function Hall({ selected, disabled, select }: Props) {
+
+export default function Hall(props: Props) {
   const host = useRef<HTMLDivElement>(null);
-  const reset = useRef(() => {});
+  const refresh = useRef(() => {});
+  const state = useRef(props);
   const [failed, fail] = useState(false);
+  const { zone, table, choose, disabled, count } = props;
   useEffect(() => {
-    const wrap = host.current!;
-    let renderer: T.WebGLRenderer | SoftwareRenderer;
+    const root = host.current!;
+    let canvas = document.createElement("canvas");
+    const camera = new PerspectiveCamera(45, 1, 0.035, 130);
+    const parts = buildLounge();
+    const scene = new Scene();
+    const material = new ShaderMaterial({
+      vertexColors: true,
+      vertexShader:
+        "varying vec3 tint;void main(){tint=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader:
+        "varying vec3 tint;void main(){gl_FragColor=vec4(tint,1.);}",
+    });
+    const meshes = parts.map((part) => new Mesh(part, material));
+    scene.add(...meshes);
+    let gl: WebGLRenderer | undefined, soft: SoftwareRenderer | undefined;
     try {
-      const canvas = document.createElement("canvas");
       const context = canvas.getContext("webgl2", {
-        antialias: true,
         alpha: true,
+        antialias: true,
       });
-      renderer = context
-        ? new T.WebGLRenderer({ canvas, context, alpha: true })
-        : new SoftwareRenderer();
-      if (renderer instanceof SoftwareRenderer && !renderer.ctx) {
+      if (context) gl = new WebGLRenderer({ canvas, context, alpha: true });
+    } catch {
+      canvas = document.createElement("canvas");
+    }
+    if (gl) gl.setPixelRatio(Math.min(devicePixelRatio, 2));
+    else
+      try {
+        soft = new SoftwareRenderer(canvas);
+      } catch {
         fail(true);
         return;
       }
-    } catch {
-      renderer = new SoftwareRenderer();
+    root.prepend(canvas);
+    const halos = document.createElement("canvas");
+    halos.className = "halos";
+    canvas.after(halos);
+    const brush = halos.getContext("2d");
+    function lighting() {
+      if (!brush) return;
+      const ctx = brush;
+      ctx.clearRect(0, 0, w, h);
+      const light = (
+        x: number,
+        y: number,
+        z: number,
+        color: string,
+        size: number,
+      ) => {
+        const v = new Vector3(x, y, z).project(camera);
+        if (
+          v.z >= 1 ||
+          v.z <= 0 ||
+          Math.abs(v.x) > 1.38 ||
+          Math.abs(v.y) > 1.38
+        )
+          return;
+        const u = ((1 + v.x) * w) / 2,
+          l = ((1 - v.y) * h) / 2;
+        const r = Math.min(
+          h * 0.5,
+          ((1 - v.z) * h * size * camera.projectionMatrix.elements[5]) / 0.14,
+        );
+        const gradient = ctx.createRadialGradient(u, l, 0, u, l, r);
+        gradient.addColorStop(0, color + "a3");
+        gradient.addColorStop(0.21, color + "54");
+        gradient.addColorStop(1, color + "00");
+        ctx.fillStyle = gradient;
+        ctx.fillRect(u - r, l - r, 2 * r, 2 * r);
+      };
+      for (const { x, z } of seats) {
+        light(x + 0.41, 1.07, z - 0.138, "#ffab3e", 0.31);
+        if (meshes[1].visible) light(x, 2.45, z, "#ffa344", 1.08);
+      }
+      for (const x of [-2, 6]) light(x, 2.55, -4.6, "#ff0074", 2.03);
     }
-    const canvas = renderer.domElement;
-    wrap.prepend(canvas);
-    canvas.addEventListener("webglcontextlost", () => fail(true));
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    const camera = new T.OrthographicCamera(-9, 9, 6, -6, 0.1, 100);
-    const scene = new T.Scene();
-    const geo = new Map<string, T.BufferGeometry>(),
-      mat = new Map<string, T.Material>();
-    function box(
-      x: number,
-      y: number,
-      z: number,
-      w: number,
-      h: number,
-      d: number,
-      c: string,
-      r = 0,
-    ) {
-      const key = [w, h, d, r].join("/");
-      if (!geo.has(key))
-        geo.set(
-          key,
-          r
-            ? new RoundedBoxGeometry(w, h, d, 2, r)
-            : new T.BoxGeometry(w, h, d),
-        );
-      if (!mat.has(c))
-        mat.set(
-          c,
-          c.startsWith("!")
-            ? new T.MeshBasicMaterial({ color: c.slice(1) })
-            : new T.MeshStandardMaterial({ color: c }),
-        );
-      const obj = new T.Mesh(geo.get(key), mat.get(c));
-      obj.userData = {
+    const lost = () => fail(true);
+    canvas.addEventListener("webglcontextlost", lost);
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    let w = 0,
+      h = 0,
+      animation = 0,
+      yaw = 0,
+      pitch = 0;
+    let pose: ReturnType<typeof frame> | undefined;
+    let dragging = false,
+      x = 0,
+      y = 0,
+      hasMoved = false;
+    let focused = -1;
+    const target = () => {
+      const top =
+        root.parentElement!.querySelector(".tour-top")!.getBoundingClientRect()
+          .bottom + 10;
+      const bottom =
+        h -
+        root
+          .parentElement!.querySelector(".tour-bottom")!
+          .getBoundingClientRect().top +
+        8;
+      return frame(
+        state.current,
         w,
         h,
-        d,
-        layer:
-          y < 0 ? -3 : y === 0 ? -2 : d > 9 || w > 12 ? -1 : y > 0.75 ? 1 : 0,
-      };
-      obj.position.set(x, y, z);
-      scene.add(obj);
-      return obj;
-    }
-    scene.add(new T.HemisphereLight(0xffeddc, 0x847288, 1.65));
-    const sun = new T.DirectionalLight(0xffe2bc, 2.1);
-    sun.position.set(-4, 8, 5);
-    scene.add(sun);
-    for (const x of [-5, 4]) {
-      const light = new T.PointLight(x < 0 ? 0xff1f84 : 0x985bff, 65, 11);
-      light.position.set(x, 2, -3);
-      scene.add(light);
-    }
-    box(0, -0.23, 0, 16, 0.44, 10, "#40353b", 0.2);
-    for (let i = -9; i < 10; i++)
-      box(0, 0, i * 0.5, 15.95, 0.012, 0.015, "#201924");
-    box(0, 1, -4.85, 16, 2, 0.25, "#332735");
-    box(0, 1.82, -4.68, 15.97, 0.06, 0.09, "!#ff4b98");
-    for (const x of [-7.85, 7.85, 0, 4]) {
-      box(x, 0.57, 0, 0.17, 1.15, 9.6, "#29242e");
-      box(x, 1.18, 0, 0.1, 0.04, 9.5, "!#f8b477");
-    }
-    box(5.95, 0.52, -4.2, 3.55, 1, 1, "#6e463e", 0.12);
-    box(5.95, 1.06, -4.2, 3.6, 0.09, 1, "!#ff4b94");
-    const positions = tables.map(({ id, room }) => {
-      const x = [-6, -2, -6, -2, 2, 2, 6, 6][id - 1],
-        z = [1, 2, 5, 7].includes(id) ? -2.03 : 2.4;
-      const c = ["#91757e", "#634a76", "#784053"][room];
-      for (const sign of [-1, 1]) {
-        box(x, 0.36, z + sign * 1.12, 2.8, 0.62, 0.82, c, 0.16);
-        box(x, 0.84, z + sign * 1.47, 2.8, 0.95, 0.28, c, 0.12);
-        for (const side of [-1, 1])
-          box(x + side * 1.31, 0.69, z + sign * 1.08, 0.23, 0.56, 0.9, c, 0.09);
-      }
-      box(x, 0.37, z, 1.35, 0.74, 0.6, "#3a2f35");
-      box(x, 0.79, z, 2.48, 0.15, 1.13, "#bd8456", 0.065);
-      box(x - 0.94, 0.99, z, 0.2, 0.25, 0.2, "!#ffd093", 0.05);
-      return new T.Vector3(x, 1.16, z);
-    });
-    for (const x of [-7.55, -4, 0.39, 3.55, 7.47])
-      for (const z of [-4.05, 0.12, 4.33]) {
-        box(x, 0.34, z, 0.54, 0.7, 0.54, "#403749", 0.08);
-        for (let a = 0; a < 7; a++)
-          box(
-            x + Math.sin(a) * 0.16,
-            0.98 + (a % 3) * 0.12,
-            z + Math.cos(a) * 0.16,
-            0.19,
-            1,
-            0.16,
-            a % 2 ? "#428865" : "#235842",
-            0.07,
-          ).rotation.set(Math.cos(a) * 0.6, a, Math.sin(a) * 0.6);
-      }
-    const markers = wrap.querySelectorAll<HTMLElement>(".marker");
-    let angle = 0.21,
-      tilt = 0.92;
-    function draw() {
-      const w = wrap.clientWidth,
-        h = wrap.clientHeight;
-      if (!w || !h) return;
-      const ratio = w / h;
-      const half = Math.max(
-        (8.55 * Math.abs(Math.cos(angle)) + 5.6 * Math.abs(Math.sin(angle))) /
-          ratio,
-        (8.55 * Math.abs(Math.sin(angle)) + 5.6 * Math.abs(Math.cos(angle))) *
-          Math.sin(tilt) +
-          1.6,
+        yaw,
+        pitch,
+        Math.min(top + bottom, h * 0.52),
+        (top - bottom) / h,
       );
-      Object.assign(camera, {
-        left: -half * ratio,
-        right: half * ratio,
-        top: half,
-        bottom: -half,
-      });
-      camera.position.setFromSphericalCoords(30, Math.PI / 2 - tilt, angle);
-      camera.lookAt(0, 0.6, 0);
-      camera.updateProjectionMatrix();
-      renderer.render(scene, camera);
-      markers.forEach((el, i) => {
-        const p = positions[i].clone().project(camera);
-        el.style.left = (p.x + 1) * 50 + "%";
-        el.style.top = (1 - p.y) * 50 + "%";
+    };
+    function draw(p: ReturnType<typeof frame>, fast = false) {
+      pose = p;
+      apply(camera, p, w / h);
+      meshes[1].visible = p.eye.y < 2.46;
+      if (gl) gl.render(scene, camera);
+      else
+        soft!.render(
+          meshes[1].visible ? parts : [parts[0]],
+          camera,
+          w,
+          h,
+          fast,
+        );
+      lighting();
+      if (state.current.table || (root.classList.contains("flying") && fast))
+        return;
+      const pins = Array.from(root.querySelectorAll<HTMLElement>("[data-pin]"));
+      const centers: Vector3[] = [];
+      root.classList.remove("compact-pins");
+      const widths = pins.map((el) => el.offsetWidth);
+      pins.forEach((el, i) => {
+        const k = Number(el.dataset.pin);
+        const v = (state.current.zone === -1 ? zones[k] : seats[k])
+          .clone()
+          .project(camera);
+        const x = Math.min(
+          w - widths[i] / 2 - 5,
+          Math.max(widths[i] / 2 + 5, ((1 + v.x) * w) / 2),
+        );
+        const center = new Vector3(x, ((1 - v.y) * h) / 2, 0);
+        if (
+          centers.some(
+            (c, j) =>
+              Math.abs(c.x - x) < (widths[i] + widths[j]) / 2 + 5 &&
+              Math.abs(c.y - center.y) < 65,
+          )
+        )
+          root.classList.add("compact-pins");
+        centers.push(center);
+        el.style.left = x + "px";
+        el.style.top = (1 - v.y) * 50 + "%";
       });
     }
-    reset.current = () => {
-      angle = 0.21;
-      tilt = 0.92;
-      draw();
+    function move() {
+      if (!w || !h) return;
+      yaw = pitch = 0;
+      cancelAnimationFrame(animation);
+      const next = target();
+      const from = pose ?? {
+        ...next,
+        eye: next.eye.clone().multiplyScalar(1.18),
+        yaw: next.yaw + 0.095,
+      };
+      const duration = reduce.matches
+        ? 0
+        : !pose
+          ? 620
+          : state.current.table
+            ? 1150
+            : 900;
+      const start = performance.now();
+      root.classList.add("flying");
+      dragging = false;
+      const step = (now: number) => {
+        const f = duration
+          ? Math.min(1, Math.max(0, (now - start) / duration))
+          : 1;
+        if (f < 1) {
+          draw(interpolate(from, next, f), true);
+          animation = requestAnimationFrame(step);
+        } else {
+          draw(next);
+          root.classList.remove("flying");
+          animation = 0;
+        }
+      };
+      step(start);
+    }
+    refresh.current = move;
+    const size = new ResizeObserver(() => {
+      w = root.clientWidth;
+      h = root.clientHeight;
+      if (!w || !h) return;
+      halos.width = w;
+      halos.height = h;
+      gl?.setSize(w, h, false);
+      if (!pose) move();
+      else {
+        cancelAnimationFrame(animation);
+        animation = 0;
+        root.classList.remove("flying");
+        draw(target());
+      }
+    });
+    size.observe(root);
+    function hit(e: PointerEvent) {
+      if (!pose || state.current.table || animation) return -1;
+      const bounds = root.getBoundingClientRect();
+      const dir = new Vector3(
+        (2 * (e.clientX - bounds.left)) / w - 1,
+        1 - (2 * (e.clientY - bounds.top)) / h,
+        0.5,
+      )
+        .unproject(camera)
+        .sub(pose.eye);
+      if (dir.y >= 0) return -1;
+      const p = pose.eye
+        .clone()
+        .addScaledVector(dir, (0.9 - pose.eye.y) / dir.y);
+      if (Math.abs(p.z) > 4.86 || Math.abs(p.x) > 8) return -1;
+      const z = p.x < 0 ? 0 : p.x < 4 ? 1 : 2;
+      if (state.current.zone === -1) return z;
+      return seats.findIndex(
+        (v, i) =>
+          tables[i].room === state.current.zone &&
+          Math.abs(p.x - v.x) < 1.73 &&
+          Math.abs(p.z - v.z) < 1.84 &&
+          !state.current.disabled.includes(i + 1),
+      );
+    }
+    canvas.onpointerdown = (e) => {
+      if (animation || dragging) return;
+      canvas.setPointerCapture(e.pointerId);
+      x = e.clientX;
+      y = e.clientY;
+      dragging = true;
+      hasMoved = false;
     };
-    canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
     canvas.onpointermove = (e) => {
-      if (canvas.hasPointerCapture(e.pointerId)) {
-        angle -= e.movementX * 0.008;
-        tilt = T.MathUtils.clamp(tilt + e.movementY * 0.006, 0.58, 1.45);
-        draw();
+      if (!dragging) {
+        const i = hit(e);
+        if (focused !== i) {
+          focused = i;
+          root
+            .querySelectorAll<HTMLElement>("[data-pin]")
+            .forEach((el) =>
+              el.classList.toggle("hovered", Number(el.dataset.pin) === i),
+            );
+          canvas.style.cursor = i < 0 ? "grab" : "pointer";
+        }
+        return;
+      }
+      if (!canvas.hasPointerCapture(e.pointerId)) return;
+      const dx = e.clientX - x,
+        dy = e.clientY - y;
+      if (!hasMoved && Math.hypot(dx, dy) < 4) return;
+      hasMoved = true;
+      x = e.clientX;
+      y = e.clientY;
+      const seated = !!state.current.table;
+      yaw += dx * (seated ? 0.006 : -0.006);
+      pitch = Math.min(
+        seated ? 0.59 : 0.4,
+        Math.max(seated ? -0.81 : -0.41, pitch + dy * 0.005),
+      );
+      if (!animation)
+        animation = requestAnimationFrame(() => {
+          draw(target(), true);
+          animation = 0;
+        });
+    };
+    canvas.onlostpointercapture = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      if (hasMoved) {
+        cancelAnimationFrame(animation);
+        animation = 0;
+        draw(target());
       }
     };
-    const ro = new ResizeObserver(() => {
-      renderer.setSize(wrap.clientWidth, wrap.clientHeight);
-      draw();
-    });
-    ro.observe(wrap);
+    canvas.onpointerup = (e) => {
+      if (!dragging || hasMoved) return;
+      const k = hit(e);
+      if (k >= 0)
+        state.current.choose(
+          state.current.zone < 0 ? k : state.current.zone,
+          state.current.zone < 0 ? 0 : k + 1,
+        );
+    };
     return () => {
-      ro.disconnect();
-      geo.forEach((g) => g.dispose());
-      mat.forEach((m) => m.dispose());
-      renderer.dispose();
+      cancelAnimationFrame(animation);
+      size.disconnect();
+      canvas.removeEventListener("webglcontextlost", lost);
+      parts.forEach((g) => g.dispose());
+      material.dispose();
+      gl?.dispose();
       canvas.remove();
+      halos.remove();
     };
   }, []);
+  useEffect(() => {
+    const prev = state.current;
+    state.current = props;
+    if (
+      prev.table !== table ||
+      prev.zone !== zone ||
+      prev.reset !== props.reset
+    )
+      refresh.current();
+  }, [props]);
   return failed ? (
-    <p>3D недоступно. Выберите стол из списка ниже.</p>
+    <div className="plan-error">3D недоступно. Откройте список столов.</div>
   ) : (
-    <div className="hall" ref={host}>
-      {tables.map((t) => (
-        <button
-          className="marker"
-          key={t.id}
-          aria-label={"Стол №" + t.id}
-          disabled={disabled.includes(t.id)}
-          aria-pressed={selected === t.id}
-          onClick={() => select(t.id)}
-        >
-          {t.id}
-        </button>
-      ))}
-      <button
-        className="circle reset"
-        aria-label="Вернуть ракурс"
-        onClick={() => reset.current()}
-      >
-        <RotateCcw size={17} />
-      </button>
-      <small>
-        <Move3d size={17} /> Вращайте зал пальцем
-      </small>
+    <div className="tour" ref={host}>
+      {!table &&
+        (zone < 0
+          ? rooms.map((name, i) => {
+              const free = tables.filter(
+                (t) => t.room === i && !disabled.includes(t.id),
+              ).length;
+              return (
+                <button
+                  className="pin section-pin"
+                  key={name}
+                  data-pin={i}
+                  aria-label={name}
+                  onClick={() => choose(i, 0)}
+                >
+                  <span>
+                    {name}
+                    <small>{free ? "Свободно · " + free : "Нет мест"}</small>
+                  </span>
+                  <ChevronRight size={16} />
+                  <b>{["Зал", "VIP", "Бар"][i]}</b>
+                </button>
+              );
+            })
+          : tables
+              .filter((t) => t.room === zone)
+              .map((t) => (
+                <button
+                  className="pin table-pin"
+                  key={t.id}
+                  data-pin={t.id - 1}
+                  aria-label={"Стол №" + t.id}
+                  disabled={disabled.includes(t.id)}
+                  onClick={() => choose(zone, t.id)}
+                >
+                  <b>{t.id}</b>
+                  <span>
+                    {t.capacity < count ? (
+                      "Мало мест"
+                    ) : disabled.includes(t.id) ? (
+                      "Занят"
+                    ) : (
+                      <>
+                        <UsersRound size={14} />
+                        {t.capacity}
+                      </>
+                    )}
+                  </span>
+                </button>
+              )))}
     </div>
   );
 }
