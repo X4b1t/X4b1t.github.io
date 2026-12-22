@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  details,
   active,
   day,
   hour,
@@ -110,7 +111,7 @@ export function CRM(props: Common) {
         " " +
         (g.code ?? "") +
         " " +
-        g.mixes.flatMap((m) => m.flavors).join(" ")
+        g.mixes.flatMap((m) => [...m.flavors, details(m)]).join(" ")
       )
         .toLowerCase()
         .includes(q.toLowerCase().trim()) &&
@@ -182,7 +183,7 @@ export function CRM(props: Common) {
           </div>
           <input
             aria-label="Поиск гостей"
-            placeholder="Имя, ID, вкус или код"
+            placeholder="Имя, код, вкус или деталь"
             value={q}
             onChange={(e) => search(e.target.value)}
           />

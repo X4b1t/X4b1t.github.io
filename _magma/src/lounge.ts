@@ -21,7 +21,7 @@ export const seats = tables.map(
     ),
 );
 export const zones = [-4, 2, 6].map((x) => new Vector3(x, 1, 0));
-const pi = Math.PI;
+
 // Bake lighting into vertex colours once. Both renderers use the same indexed meshes.
 export function buildLounge() {
   const parts: BufferGeometry[] = [];
@@ -360,38 +360,6 @@ export function buildLounge() {
           "#845834",
         );
     }
-    // Glass vessel, shaft, coals, hose and a tea light
-    const u = x - 0.43;
-    drum(u, 0.905, z, 0.172, 0.009, "#46312b");
-    drum(u, 0.94, z, 0.153, 0.074, "#294553");
-    drum(u, 1.024, z, 0.151, 0.107, "#3e7783", 0.84);
-    drum(u, 1.11, z, 0.127, 0.09, "#87b1ad", 0.48);
-    for (let i = 0; i < 5; i++)
-      drum(u, 0.949 + i * 0.016, z, 0.155 - i * 0.002, 0.004, "#95bcb0");
-    drum(u, 1.151, z, 0.069, 0.016, "#27232a");
-    drum(u, 1.18, z, 0.074, 0.06, "#d2914a");
-    drum(u, 1.39, z, 0.032, 0.39, "#302934");
-    for (let i = 0; i < 9; i++)
-      drum(u, 1.23 + i * 0.038, z, 0.036, 0.008, i % 4 ? "#493b39" : "#d19d5c");
-    drum(u, 1.55, z, 0.059, 0.039, "#97704a", 1.8);
-    drum(u, 1.598, z, 0.144, 0.011, "#251d26");
-    drum(u, 1.58, z, 0.15, 0.035, "#b27d48");
-    drum(u, 1.65, z, 0.054, 0.112, "#783429", 1.62);
-    drum(u, 1.72, z, 0.086, 0.034, "#24161b");
-    drum(u, 1.735, z, 0.09, 0.011, "#9f7958");
-    drum(u, 1.75, z, 0.055, 0.026, "!#ff633e");
-    let last = new Vector3(u, 1.19, z);
-    for (let i = 1; i <= 16; i++) {
-      const t = i / 16,
-        pt = new Vector3(
-          u + 0.72 * t,
-          1.19 - 0.26 * Math.sin(t * pi * 0.5),
-          z + 0.336 * Math.sin(t * 2.3),
-        );
-      line(last, pt, 0.033, "#27222a");
-      last = pt;
-    }
-    line(last, new Vector3(x + 0.65, 0.932, z + 0.04), 0.043, "#ce915b");
     drum(x + 0.41, 0.907, z - 0.138, 0.105, 0.01, "#493233");
     drum(x + 0.41, 0.952, z - 0.138, 0.087, 0.104, "#e39d4b");
     for (let i = 0; i < 3; i++)

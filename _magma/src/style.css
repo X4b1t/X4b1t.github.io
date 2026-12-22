@@ -1430,7 +1430,7 @@ body:has(.booking-tour) {
   padding: 5px 12px;
   border-radius: 25px;
 }
-.booking-tour .tour canvas.halos {
+.tour canvas.halos {
   pointer-events: none;
   filter: none;
   mix-blend-mode: screen;
@@ -1452,4 +1452,314 @@ body:has(.booking-tour) {
   height: 44px;
   padding: 4px;
   border-radius: 50%;
+}
+/* Equipment configurator */
+.model-card,
+.kit-overlay {
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--paper);
+  overflow: hidden;
+  min-width: 0;
+}
+.model-stage {
+  position: relative;
+  isolation: isolate;
+  height: clamp(345px, 47vh, 535px);
+  background: #15111c;
+}
+.model-stage .tour canvas {
+  filter: saturate(1.1) contrast(1.1);
+  touch-action: pan-y;
+}
+.model-stage .tour:before {
+  background:
+    linear-gradient(90deg, #14091d7a, transparent 35% 65%, #14091d80),
+    linear-gradient(transparent 70%, #07040da1);
+}
+.model-stage .circle,
+.spin-tip,
+.customize {
+  color: white;
+  background: #130d1bdd;
+  border: 1px solid #ffffff24;
+  backdrop-filter: blur(12px);
+}
+.model-stage .circle {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 38px;
+  height: 38px;
+}
+.spin-tip {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  border-radius: 24px;
+  gap: 8px;
+  display: flex;
+  align-items: center;
+  padding: 5px 12px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.customize {
+  pointer-events: auto;
+  min-height: 42px;
+  padding: 10px 18px;
+  border-radius: 30px;
+  font-size: 14px;
+  box-shadow: 0 3px 12px #0004;
+}
+.customize svg,
+.kit-head button:first-child svg {
+  color: #ff69ad;
+}
+.kit {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.kit-tabs,
+.kit-strip,
+.kit-slider {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.kit-tabs button {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  border: 1px solid transparent;
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 9px 3px;
+  font-size: 14px;
+}
+.kit-tabs small {
+  font-size: 12px;
+}
+.kit-tabs [aria-pressed="true"] small {
+  color: inherit;
+}
+.kit-swipe {
+  flex: 1;
+  text-align: center;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+  display: grid;
+  align-content: center;
+  min-height: 82px;
+}
+.kit-swipe strong {
+  font-size: 23px;
+  animation: pick-in 0.18s ease-out;
+}
+.kit-swipe small {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.kit-swipe small:first-of-type {
+  font-weight: 700;
+  color: var(--pink);
+}
+@keyframes pick-in {
+  from {
+    opacity: 0.2;
+    transform: translateY(4px);
+  }
+}
+.kit-strip {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  position: relative;
+  overscroll-behavior-x: contain;
+  padding: 2px 0 7px;
+  scrollbar-color: var(--soft) transparent;
+}
+.kit-strip button {
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  flex-shrink: 0;
+  border-radius: 30px;
+  font-size: 13px;
+  min-height: 40px;
+}
+.kit-overlay {
+  position: absolute;
+  bottom: calc(var(--foot) + 16px);
+  left: 50%;
+  translate: -50% 0;
+  width: min(490px, 94%);
+  padding: 12px;
+  box-shadow: 0 15px 50px #0006;
+}
+.kit-overlay .primary {
+  width: 100%;
+  min-height: 44px;
+}
+.kit-head button {
+  font-size: 13px;
+  padding: 4px;
+  min-height: 34px;
+}
+.kit-head button:last-child {
+  color: var(--muted);
+  font-weight: 600;
+}
+.kit.compact {
+  padding: 8px 0;
+  gap: 6px;
+}
+.kit.compact .kit-swipe {
+  min-height: 55px;
+}
+.kit.compact .kit-swipe strong {
+  font-size: 19px;
+}
+.kit.compact .kit-tabs button {
+  padding: 5px 3px;
+}
+.kit.compact .kit-strip {
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.builder .mixinfo {
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+@media (min-width: 901px) {
+  .builder .model-card {
+    position: sticky;
+    top: 16px;
+  }
+}
+@media (max-width: 900px) {
+  .builder.columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-stage {
+    height: clamp(264px, 38dvh, 415px);
+  }
+  .kit {
+    padding: 12px;
+    gap: 7px;
+  }
+  .kit-swipe strong {
+    font-size: 20px;
+  }
+  .kit-tabs button {
+    font-size: 13px;
+  }
+  .kit-swipe small {
+    font-size: 11px;
+  }
+  .seated .tour-bottom {
+    gap: 8px;
+  }
+}
+@media (max-height: 700px) {
+  .seated .tour-hint {
+    display: none;
+  }
+  .kit-overlay {
+    padding: 8px;
+    bottom: calc(var(--foot) + 6px);
+  }
+  .kit.compact .kit-strip {
+    display: none;
+  }
+  .kit.compact .kit-tabs button small {
+    display: none;
+  }
+  .kit.compact {
+    gap: 2px;
+  }
+}
+@media (max-height: 520px) and (min-width: 540px) {
+  .kit-overlay {
+    width: 44%;
+    right: 12px;
+    left: auto;
+    translate: 0;
+    max-height: calc(100dvh - var(--safe) - 64px);
+    overflow: auto;
+  }
+  .booking-tour:has(.kit-overlay) .tour {
+    right: 46%;
+  }
+  .kit-head button {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kit-swipe strong {
+    animation: none;
+  }
+}
+
+.model-stage .tour canvas.halos {
+  pointer-events: none;
+  filter: none;
+}
+.model-stage .spin-tip {
+  bottom: auto;
+  top: 13px;
+  left: 12px;
+  translate: 0;
+  font-size: 11px;
+  padding: 6px 9px;
+}
+.model-stage .circle {
+  width: 34px;
+  height: 34px;
+}
+.builder .model-price {
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  background: #190c19de;
+  border-radius: 16px;
+  padding: 4px 10px;
+  color: white;
+  font-size: 13px;
+  pointer-events: none;
+  font-weight: 750;
+}
+.model-stage .tour::before {
+  background:
+    radial-gradient(ellipse at 48% 54%, transparent 28%, #0c061278 77%),
+    linear-gradient(0deg, #0c06123d, transparent 32%);
+}
+.booking-tour:has(.kit-overlay) .tour canvas {
+  touch-action: none;
+}
+
+.kit-tabs button {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.kit-tabs small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 440px) {
+  .kit-tabs small {
+    font-size: 11px;
+  }
+  .kit-tabs {
+    gap: 4px;
+  }
+  .kit-tabs button {
+    padding-inline: 1px;
+  }
 }

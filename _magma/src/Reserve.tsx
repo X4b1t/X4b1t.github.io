@@ -18,6 +18,9 @@ import {
 } from "lucide-react";
 import {
   calendar,
+  initial,
+  price,
+  details,
   conflict,
   tables,
   rooms,
@@ -29,6 +32,7 @@ import {
   type Action,
 } from "./domain";
 import { useButtons, live, tg } from "./telegram";
+import { Kit, RecipeControls } from "./Kit";
 import { MixInfo, Room } from "./ui";
 const Hall = lazy(() => import("./Hall"));
 type Props = {
@@ -57,7 +61,16 @@ export default function Reserve({
     [attach, setMix] = useState(mix);
   const [zone, setZone] = useState(room ?? -1),
     [choice, select] = useState(0);
-  const [panel, open] = useState<"visit" | "list" | "review" | null>(null);
+  const [draft, edit] = useState<Mix>();
+  const [panel, open] = useState<"visit" | "list" | "review" | "recipe" | null>(
+    null,
+  );
+  const options =
+    attach &&
+    !data.me.mixes.some((m) => JSON.stringify(m) === JSON.stringify(attach))
+      ? [attach, ...data.me.mixes]
+      : data.me.mixes;
+
   const [reset, recenter] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const d = days.findIndex((group) => group.includes(time));
@@ -73,6 +86,7 @@ export default function Reserve({
   const exit = () => {
     if (loading) return;
     if (panel) open(null);
+    else if (draft) edit(undefined);
     else if (choice) select(0);
     else if (zone >= 0) setZone(-1);
     else back();
@@ -101,7 +115,8 @@ export default function Reserve({
   useEffect(() => {
     if (choice && !table) {
       select(0);
-      if (panel === "review") open("list");
+      edit(undefined);
+      if (panel === "review" || panel === "recipe") open("list");
     }
     if (d < 0) {
       pick(days[0][0]);
@@ -124,6 +139,7 @@ export default function Reserve({
       if (e.key === "Escape") exit();
       if (
         table &&
+        !draft &&
         available.length > 1 &&
         ["ArrowLeft", "ArrowRight"].includes(e.key)
       )
@@ -179,6 +195,8 @@ export default function Reserve({
     <section className={"booking-tour" + (table ? " seated" : "")}>
       <Suspense fallback={<div className="plan-error">Открываем 3D-зал…</div>}>
         <Hall
+          mix={draft ?? attach}
+          preview={!!draft && !!table}
           zone={zone}
           table={table?.id ?? 0}
           disabled={disabled}
@@ -195,10 +213,10 @@ export default function Reserve({
           <small>
             MAGMA <i /> {zone < 0 ? "01 / 03" : table ? "03 / 03" : "02 / 03"}
           </small>
-          <h1>{title}</h1>
+          <h1>{draft ? "Кальян · стол №" + choice : title}</h1>
         </div>
         <div className="row">
-          {list}
+          {!draft && list}
           <button
             className="circle"
             aria-label="Вернуть ракурс"
@@ -208,75 +226,116 @@ export default function Reserve({
           </button>
         </div>
       </div>
-      <div className="tour-bottom">
-        <div className="tour-hint">
-          {table ? (
-            <>
-              <Panorama size={17} />
-              Проведите по экрану, чтобы осмотреться
-            </>
-          ) : (
-            <>
-              <Move3d size={18} />
-              Вращайте зал пальцем или мышью
-            </>
-          )}
+      {draft && table ? (
+        <div className="kit-overlay">
+          <div className="kit-head split">
+            <button onClick={() => open("recipe")}>
+              <SlidersHorizontal size={16} />
+              Вкусы и крепость
+            </button>
+            <button
+              onClick={() => {
+                setMix(undefined);
+                edit(undefined);
+              }}
+            >
+              Без кальяна
+            </button>
+          </div>
+          <Kit mix={draft} change={edit} compact />
+          <button
+            className="primary"
+            onClick={() => {
+              setMix(draft);
+              edit(undefined);
+            }}
+          >
+            <Check size={19} />
+            На стол · {price(draft)} ₽
+          </button>
         </div>
-        <div className="tour-dock">
+      ) : (
+        <div className="tour-bottom">
+          <div className="tour-hint">
+            {table ? (
+              <>
+                <Panorama size={17} />
+                Проведите по экрану, чтобы осмотреться
+              </>
+            ) : (
+              <>
+                <Move3d size={18} />
+                Вращайте зал пальцем или мышью
+              </>
+            )}
+          </div>
           {table && (
-            <div className="switcher">
-              <button
-                className="circle"
-                aria-label="Предыдущий стол"
-                disabled={available.length < 2}
-                onClick={() => browse(-1)}
-              >
-                <ChevronLeft />
-              </button>
-              <div>
-                <strong>
-                  {rooms[zone]} · №{choice}
-                </strong>
-                <small>До {table.capacity} гостей</small>
+            <button
+              className="customize"
+              onClick={() => edit(attach ?? data.me.mixes[0] ?? initial)}
+            >
+              <SlidersHorizontal size={17} />
+              {attach
+                ? "Изменить кальян · " + price(attach) + " ₽"
+                : "Собрать кальян"}
+            </button>
+          )}
+          <div className="tour-dock">
+            {table && (
+              <div className="switcher">
+                <button
+                  className="circle"
+                  aria-label="Предыдущий стол"
+                  disabled={available.length < 2}
+                  onClick={() => browse(-1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <div>
+                  <strong>
+                    {rooms[zone]} · №{choice}
+                  </strong>
+                  <small>До {table.capacity} гостей</small>
+                </div>
+                <button
+                  className="circle"
+                  aria-label="Следующий стол"
+                  disabled={available.length < 2}
+                  onClick={() => browse(1)}
+                >
+                  <ChevronRight />
+                </button>
               </div>
-              <button
-                className="circle"
-                aria-label="Следующий стол"
-                disabled={available.length < 2}
-                onClick={() => browse(1)}
-              >
-                <ChevronRight />
+            )}
+            {schedule}
+            {table ? (
+              <button className="primary" onClick={() => open("review")}>
+                Продолжить
+                <ArrowRight size={18} />
               </button>
+            ) : (
+              <button
+                className="primary"
+                onClick={() => open(group.length ? "list" : "visit")}
+              >
+                {group.length ? (
+                  <>
+                    Все столы
+                    <ArrowRight size={18} />
+                  </>
+                ) : (
+                  "Сменить время"
+                )}
+              </button>
+            )}
+          </div>
+          {!table && !group.length && (
+            <div role="status" className="no-seat">
+              Нет подходящих столов{zone >= 0 ? " в этой зоне" : ""}
             </div>
           )}
-          {schedule}
-          {table ? (
-            <button className="primary" onClick={() => open("review")}>
-              Продолжить
-              <ArrowRight size={18} />
-            </button>
-          ) : (
-            <button
-              className="primary"
-              onClick={() => open(group.length ? "list" : "visit")}
-            >
-              {group.length ? (
-                <>
-                  Все столы
-                  <ArrowRight size={18} />
-                </>
-              ) : (
-                "Сменить время"
-              )}
-            </button>
-          )}
         </div>
-        {!table && !group.length && (
-          <div role="status" className="no-seat">
-            Нет подходящих столов{zone >= 0 ? " в этой зоне" : ""}
-          </div>
-        )}
-      </div>
+      )}
       <dialog
         ref={dialog}
         className="tour-dialog"
@@ -291,11 +350,13 @@ export default function Reserve({
         <div className="stack">
           <div className="split">
             <h2>
-              {panel === "visit"
-                ? "Параметры визита"
-                : panel === "review"
-                  ? "Подтверждение"
-                  : "Все столы"}
+              {panel === "recipe"
+                ? "Рецепт"
+                : panel === "visit"
+                  ? "Параметры визита"
+                  : panel === "review"
+                    ? "Подтверждение"
+                    : "Все столы"}
             </h2>
             <button
               className="circle"
@@ -306,6 +367,14 @@ export default function Reserve({
               <X size={19} />
             </button>
           </div>
+          {panel === "recipe" && draft && (
+            <>
+              <RecipeControls mix={draft} change={edit} />
+              <button className="primary" onClick={() => open(null)}>
+                К кальяну · {price(draft)} ₽
+              </button>
+            </>
+          )}
           {panel === "visit" && (
             <div className="stack">
               <div className="split">
@@ -364,7 +433,7 @@ export default function Reserve({
                   Бронь на 2 часа · все слоты относятся к выбранной дате
                 </small>
               </div>
-              {data.me.mixes.length > 0 && (
+              {options.length > 0 && (
                 <div>
                   <h3>Кальян к визиту</h3>
                   <select
@@ -377,10 +446,9 @@ export default function Reserve({
                     }
                   >
                     <option value="">Без микса</option>
-                    {data.me.mixes.map((m) => (
+                    {options.map((m) => (
                       <option key={JSON.stringify(m)} value={JSON.stringify(m)}>
-                        {m.flavors.join(" + ")} · {m.strength} · {m.bowl} ·{" "}
-                        {m.heat} · {m.base}
+                        {m.flavors.join(" + ")} · {details(m)}
                       </option>
                     ))}
                   </select>

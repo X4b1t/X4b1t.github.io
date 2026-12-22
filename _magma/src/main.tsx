@@ -37,7 +37,11 @@ const nav = [
 ] as const;
 function App() {
   const [page, set] = useState<Page>(
-      new URLSearchParams(location.search).has("booking") ? "reserve" : "home",
+      new URLSearchParams(location.search).has("booking")
+        ? "reserve"
+        : new URLSearchParams(location.search).has("builder")
+          ? "mix"
+          : "home",
     ),
     [data, show] = useState<View>(),
     [loading, busy] = useState(false),

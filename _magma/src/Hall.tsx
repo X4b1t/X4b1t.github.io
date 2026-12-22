@@ -11,18 +11,21 @@ import {
 import { buildLounge, seats, zones } from "./lounge";
 import { apply, frame, interpolate, type Viewpoint } from "./camera";
 import { ChevronRight, UsersRound } from "lucide-react";
-import { tables, rooms } from "./domain";
+import { hookah, tableOffset } from "./hookah";
+import { tables, rooms, type Mix } from "./domain";
 
 type Props = Viewpoint & {
   disabled: number[];
   choose: (zone: number, table: number) => void;
   reset: number;
   count: number;
+  mix?: Mix;
 };
 
 export default function Hall(props: Props) {
   const host = useRef<HTMLDivElement>(null);
   const refresh = useRef(() => {});
+  const sync = useRef<(reset: boolean) => void>(() => {});
   const state = useRef(props);
   const [failed, fail] = useState(false);
   const { zone, table, choose, disabled, count } = props;
@@ -116,7 +119,58 @@ export default function Hall(props: Props) {
       y = 0,
       hasMoved = false;
     let focused = -1;
+    let model: Mesh | undefined,
+      spin = 0,
+      rotation = 0;
+    const pivot = new Vector3();
+    function updateModel() {
+      if (model) {
+        scene.remove(model);
+        model.geometry.dispose();
+        model = undefined;
+      }
+      spin = 0;
+      const { mix, table } = state.current;
+      if (!mix || !table) return;
+      pivot.copy(seats[table - 1]).add(tableOffset);
+      model = new Mesh(
+        hookah(mix).rotateY(rotation).translate(pivot.x, pivot.y, pivot.z),
+        material,
+      );
+      scene.add(model);
+    }
+    updateModel();
+    sync.current = (reset = false) => {
+      if (reset) rotation = 0;
+      updateModel();
+      if (pose && !animation) draw(pose);
+    };
     const target = () => {
+      if (state.current.preview) {
+        const bounds = root.getBoundingClientRect();
+        const controls = root
+          .parentElement!.querySelector(".kit-overlay")
+          ?.getBoundingClientRect();
+        const top = controls
+          ? root
+              .parentElement!.querySelector(".tour-top")!
+              .getBoundingClientRect().bottom + 8
+          : 28;
+        const bottom =
+          controls && controls.left < bounds.right
+            ? Math.max(0, bounds.bottom - controls.top)
+            : 10;
+        const pad = Math.min(h * 0.69, top + bottom);
+        return frame(
+          state.current,
+          w,
+          h,
+          0,
+          0,
+          pad,
+          Math.max(-0.58, (top - bottom) / h),
+        );
+      }
       const top =
         root.parentElement!.querySelector(".tour-top")!.getBoundingClientRect()
           .bottom + 10;
@@ -140,16 +194,28 @@ export default function Hall(props: Props) {
       pose = p;
       apply(camera, p, w / h);
       meshes[1].visible = p.eye.y < 2.46;
+      if (model && spin) {
+        model.geometry
+          .translate(-pivot.x, -pivot.y, -pivot.z)
+          .rotateY(spin)
+          .translate(pivot.x, pivot.y, pivot.z);
+        rotation = (rotation + spin) % (2 * Math.PI);
+        spin = 0;
+      }
+      const visible = meshes[1].visible ? [...parts] : [parts[0]];
+      if (model) visible.push(model.geometry);
       if (gl) gl.render(scene, camera);
       else
         soft!.render(
-          meshes[1].visible ? parts : [parts[0]],
+          visible,
           camera,
           w,
           h,
-          fast,
+          fast && !state.current.preview,
+          !!(state.current.preview && model && (!fast || dragging)),
         );
-      lighting();
+      if (state.current.preview) brush?.clearRect(0, 0, w, h);
+      else lighting();
       if (state.current.table || (root.classList.contains("flying") && fast))
         return;
       const pins = Array.from(root.querySelectorAll<HTMLElement>("[data-pin]"));
@@ -189,13 +255,16 @@ export default function Hall(props: Props) {
         eye: next.eye.clone().multiplyScalar(1.18),
         yaw: next.yaw + 0.095,
       };
-      const duration = reduce.matches
-        ? 0
-        : !pose
-          ? 620
-          : state.current.table
-            ? 1150
-            : 900;
+      const duration =
+        reduce.matches || (!pose && state.current.preview)
+          ? 0
+          : !pose
+            ? 620
+            : state.current.preview
+              ? 480
+              : state.current.table
+                ? 1150
+                : 900;
       const start = performance.now();
       root.classList.add("flying");
       dragging = false;
@@ -285,6 +354,15 @@ export default function Hall(props: Props) {
       hasMoved = true;
       x = e.clientX;
       y = e.clientY;
+      if (state.current.preview) {
+        spin += dx * 0.016;
+        if (!animation)
+          animation = requestAnimationFrame(() => {
+            draw(target(), true);
+            animation = 0;
+          });
+        return;
+      }
       const seated = !!state.current.table;
       yaw += dx * (seated ? 0.006 : -0.006);
       pitch = Math.min(
@@ -320,6 +398,7 @@ export default function Hall(props: Props) {
       size.disconnect();
       canvas.removeEventListener("webglcontextlost", lost);
       parts.forEach((g) => g.dispose());
+      model?.geometry.dispose();
       material.dispose();
       gl?.dispose();
       canvas.remove();
@@ -331,13 +410,24 @@ export default function Hall(props: Props) {
     state.current = props;
     if (
       prev.table !== table ||
-      prev.zone !== zone ||
+      prev.mix !== props.mix ||
       prev.reset !== props.reset
+    )
+      sync.current(prev.reset !== props.reset);
+    if (
+      prev.preview !== props.preview ||
+      prev.table !== table ||
+      prev.zone !== zone ||
+      (!props.preview && prev.reset !== props.reset)
     )
       refresh.current();
   }, [props]);
   return failed ? (
-    <div className="plan-error">3D недоступно. Откройте список столов.</div>
+    <div className="plan-error">
+      {props.preview
+        ? "3D недоступно. Выберите детали ниже."
+        : "3D недоступно. Откройте список столов."}
+    </div>
   ) : (
     <div className="tour" ref={host}>
       {!table &&

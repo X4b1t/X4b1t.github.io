@@ -1,6 +1,7 @@
 import { PerspectiveCamera, Vector3, MathUtils } from "three";
 import { seats, zones } from "./lounge";
-export type Viewpoint = { zone: number; table: number };
+import { tableOffset } from "./hookah";
+export type Viewpoint = { zone: number; table: number; preview?: boolean };
 type Pose = {
   eye: Vector3;
   yaw: number;
@@ -23,6 +24,28 @@ export function frame(
     aspect = w / (h - padding);
   if (table) {
     const center = seats[table - 1];
+    if (view.preview) {
+      const distance = 1.17,
+        pitch = 0.126,
+        yaw = 0.275;
+      const eye = center
+        .clone()
+        .add(tableOffset)
+        .add(
+          new Vector3()
+            .setFromSphericalCoords(distance, pi / 2 - pitch, yaw)
+            .add(new Vector3(0, 0.456, 0)),
+        );
+      const available = Math.min(w / 0.94, h - padding);
+      return {
+        eye,
+        yaw,
+        pitch,
+        distance,
+        shift,
+        fov: (360 / pi) * Math.atan((h * 0.645) / (available * distance)),
+      };
+    }
     return {
       eye: center.clone().add(new Vector3(0.1, 0.415, 1.201)),
       distance: 1.21,

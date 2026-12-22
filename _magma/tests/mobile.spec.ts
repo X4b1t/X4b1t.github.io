@@ -53,3 +53,23 @@ test("Booking tour, availability, navigation and guest limit", async ({
   await button("Закрыть").click();
   await expect(button("Продолжить")).toBeVisible();
 });
+test("Equipment changes before and during a booking", async ({ page }) => {
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/?builder");
+  await button("Набор").click();
+  await button("Тропики").click();
+  await button("К бронированию · 2850 ₽").click();
+  await button("Все столы").click();
+  await button("Стол №6").click();
+  await button("Изменить кальян · 2850 ₽").click();
+  await button("Кокос").click();
+  await button("На стол · 2750 ₽").click();
+  await button("Продолжить").click();
+  await expect(page.getByText(/Капля · Карбон · Кокос/)).toBeVisible();
+  await button("Подтвердить бронь").click();
+  await expect(page.getByText(/Стол №6 ·/)).toBeVisible();
+  await button("Открыть CRM").click();
+  await page.getByLabel("Поиск гостей").fill("Кокос");
+  await expect(page.getByText(/Капля · Карбон · Кокос/).first()).toBeVisible();
+});

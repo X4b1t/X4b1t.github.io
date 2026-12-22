@@ -20,6 +20,12 @@ function blend(a: Vertex, b: Vertex, f: number, p: Vertex) {
 // Scanline renderer for Telegram WebViews without WebGL2. Reuse projected vertices,
 // depth and pixel storage. Clip near-plane crossings before perspective division.
 export class SoftwareRenderer {
+  // The room and camera remain static while the user spins the last mesh.
+  private backdrop?: {
+    pixels: Uint8ClampedArray;
+    depth: Float32Array;
+    key: string;
+  };
   private ctx: CanvasRenderingContext2D;
   private depth = new Float32Array(0);
   private image!: ImageData;
@@ -67,6 +73,7 @@ export class SoftwareRenderer {
     w: number,
     h: number,
     fast: boolean,
+    fixedRoom = false,
   ) {
     const scale = Math.min(
       fast ? 1 : devicePixelRatio,
@@ -81,12 +88,21 @@ export class SoftwareRenderer {
       this.image = this.ctx.createImageData(w, h);
       this.depth = new Float32Array(w * h);
     }
-    this.image.data.fill(0);
-    this.depth.fill(0);
+
     const m = new Matrix4().multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     ).elements;
+    const key = fixedRoom ? [w, h, ...m].join("/") : "";
+    if (fixedRoom && this.backdrop?.key === key) {
+      this.image.data.set(this.backdrop.pixels);
+      this.depth.set(this.backdrop.depth);
+      parts = parts.slice(-1);
+    } else {
+      this.backdrop = undefined;
+      this.image.data.fill(0);
+      this.depth.fill(0);
+    }
     const { near } = camera;
     function divide(v: Vertex) {
       v.z = 1 / v.z;
@@ -104,6 +120,13 @@ export class SoftwareRenderer {
       return divide(p);
     }
     for (const g of parts) {
+      if (fixedRoom && !this.backdrop && g === parts.at(-1)) {
+        this.backdrop = {
+          pixels: this.image.data.slice(),
+          depth: this.depth.slice(),
+          key,
+        };
+      }
       const xyz = g.attributes.position.array,
         col = g.attributes.color.array,
         ids = g.index!.array;

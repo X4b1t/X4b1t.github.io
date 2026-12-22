@@ -1,20 +1,16 @@
 import { useState } from "react";
-import { Check, Gift, Sparkles, ArrowRight, Bookmark } from "lucide-react";
+import { Gift, ArrowRight, Bookmark } from "lucide-react";
 import {
   type Mix,
   type View,
   type Booking,
   type Action,
-  flavors,
-  strengths,
-  bowls,
-  heats,
-  bases,
   price,
   when,
   statuses,
 } from "./domain";
-import { Options, Art, MixInfo } from "./ui";
+import { Kit, Display, RecipeControls } from "./Kit";
+import { Art, MixInfo } from "./ui";
 import { advise, message } from "./api";
 import { live } from "./telegram";
 import type { Suggestion } from "./sommelier";
@@ -37,76 +33,14 @@ export function Builder({
   ask: () => void;
   loading: boolean;
 }) {
-  const [warning, warn] = useState("");
-  const update = (f: Mix["flavors"][number]) => {
-    const arr = mix.flavors.includes(f)
-      ? mix.flavors.filter((x) => x !== f)
-      : [...mix.flavors, f];
-    if (!arr.length || arr.length > 3)
-      return warn("Выберите от одного до трёх вкусов");
-    warn("");
-    change({ ...mix, flavors: arr });
-  };
   return (
-    <div className="columns reverse">
-      <div className="panel stack">
-        <div>
-          <div className="split">
-            <h3>Вкусы · {mix.flavors.length}/3</h3>
-            <button className="link" onClick={ask}>
-              <Sparkles size={18} />
-              Сомелье
-            </button>
-          </div>
-          <div className="options">
-            {flavors.map((f) => (
-              <button
-                key={f}
-                aria-pressed={mix.flavors.includes(f)}
-                onClick={() => update(f)}
-              >
-                {mix.flavors.includes(f) && <Check size={15} />}
-                {f}
-              </button>
-            ))}
-          </div>
-          {warning && <small role="alert">{warning}</small>}
-        </div>
-        <div>
-          <h3>Крепость</h3>
-          <Options
-            list={strengths}
-            current={mix.strength}
-            change={(strength) => change({ ...mix, strength })}
-          />
-        </div>
-        <div>
-          <h3>Чаша</h3>
-          <Options
-            list={bowls}
-            current={mix.bowl}
-            change={(bowl) => change({ ...mix, bowl })}
-          />
-        </div>
-        <div>
-          <h3>Управление жаром</h3>
-          <Options
-            list={heats}
-            current={mix.heat}
-            change={(heat) => change({ ...mix, heat })}
-          />
-        </div>
-        <div>
-          <h3>В колбе</h3>
-          <Options
-            list={bases}
-            current={mix.base}
-            change={(base) => change({ ...mix, base })}
-          />
-        </div>
+    <div className="columns builder">
+      <div className="model-card">
+        <Display mix={mix} />
+        <Kit mix={mix} change={change} />
       </div>
-      <div className="panel stack center">
-        <Art n={0} />
+      <div className="panel stack">
+        <RecipeControls {...{ mix, change, ask }} />
         <MixInfo mix={mix} />
         <button
           className="primary"

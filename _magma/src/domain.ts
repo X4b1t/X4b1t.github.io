@@ -19,7 +19,40 @@ export const flavors = [
   "Груша",
   "Лёд",
 ] as const;
-export const bowls = ["Фанел", "Турка", "Рельефная"] as const;
+export const bowls = [
+  "Фанел",
+  "Турка",
+  "Рельефная",
+  "Киллер",
+  "Апельсин",
+  "Ананас",
+  "Кокос",
+  "Яблоко",
+  "Грейпфрут",
+] as const;
+export const flasks = ["Конус", "Капля", "Колокол", "Ёлка"] as const;
+export const shafts = ["Сталь", "Карбон", "Орех", "Латунь"] as const;
+export const equipment = { flask: flasks, shaft: shafts, bowl: bowls };
+export type Part = keyof typeof equipment;
+export const extras: Record<(typeof equipment)[Part][number], number> = {
+  Конус: 0,
+  Капля: 100,
+  Колокол: 150,
+  Ёлка: 150,
+  Сталь: 0,
+  Карбон: 250,
+  Орех: 200,
+  Латунь: 300,
+  Фанел: 0,
+  Турка: 100,
+  Рельефная: 200,
+  Киллер: 150,
+  Апельсин: 350,
+  Ананас: 700,
+  Кокос: 600,
+  Яблоко: 300,
+  Грейпфрут: 450,
+};
 export const heats = ["Калауд", "Фольга", "Камин"] as const;
 export const strengths = ["Лёгкая", "Средняя", "Крепкая"] as const;
 export const bases = ["Вода", "Чай", "Сок"] as const;
@@ -29,6 +62,8 @@ export const recipe = z.object({
     .min(1)
     .max(3)
     .refine((a) => new Set(a).size === a.length),
+  flask: z.enum(flasks).default("Конус"),
+  shaft: z.enum(shafts).default("Сталь"),
   bowl: z.enum(bowls),
   heat: z.enum(heats),
   base: z.enum(bases),
@@ -37,6 +72,8 @@ export const recipe = z.object({
 export type Mix = z.infer<typeof recipe>;
 export const initial: Mix = {
   flavors: ["Манго", "Маракуйя"],
+  flask: "Конус",
+  shaft: "Сталь",
   bowl: "Фанел",
   heat: "Калауд",
   base: "Вода",
@@ -44,11 +81,13 @@ export const initial: Mix = {
 };
 export const price = (m: Mix) =>
   1800 +
-  [0, 100, 200][bowls.indexOf(m.bowl)] +
+  extras[m.bowl] +
+  extras[m.flask] +
+  extras[m.shaft] +
   [0, 0, 150][heats.indexOf(m.heat)] +
   [0, 200, 300][bases.indexOf(m.base)];
 export const details = (m: Mix) =>
-  [m.strength, m.bowl, m.heat, m.base].join(" · ");
+  [m.flask, m.shaft, m.bowl, m.heat, m.base, m.strength].join(" · ");
 export const duration = 2 * 3600000;
 export const hour = (t: number) =>
   new Date(t + 10800000).toISOString().slice(11, 16);
@@ -135,6 +174,9 @@ export class Problem extends Error {}
 function requireRule(ok: unknown, msg: string): asserts ok {
   if (!ok) throw new Problem(msg);
 }
+function normalize(m: Mix) {
+  return m.flask && m.shaft ? m : recipe.parse(m);
+}
 export function transact(
   state: State,
   user: Actor,
@@ -142,6 +184,9 @@ export function transact(
   now = Date.now(),
 ): View {
   const a = schema.parse(input);
+  // Records from before the 3D builder have no flask or shaft.
+  for (const g of state.guests) g.mixes = g.mixes.map(normalize);
+  for (const b of state.bookings) if (b.mix) b.mix = normalize(b.mix);
   let me = state.guests.find((x) => x.id === user.id);
   if (!me) {
     me = { id: user.id, name: user.name, mixes: [] };
