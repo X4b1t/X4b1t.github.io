@@ -11,9 +11,7 @@ import {
 } from "./domain";
 import { Kit, Display, RecipeControls } from "./Kit";
 import { Art, MixInfo } from "./ui";
-import { advise, message } from "./api";
 import { live } from "./telegram";
-import type { Suggestion } from "./sommelier";
 export type Common = {
   data: View;
   send: (a: Action) => Promise<boolean>;
@@ -54,85 +52,6 @@ export function Builder({
           Сохранить в профиль
         </button>
       </div>
-    </div>
-  );
-}
-export function Sommelier({ data, edit }: { data: View } & Edit) {
-  const [q, set] = useState(""),
-    [answer, result] = useState<Suggestion>(),
-    [error, fail] = useState(""),
-    [busy, wait] = useState(false);
-  const mixes = data.me.mixes;
-  async function ask(text: string) {
-    wait(true);
-    fail("");
-    set(text);
-    try {
-      result(await advise(text, mixes));
-    } catch (e) {
-      fail(message(e));
-    } finally {
-      wait(false);
-    }
-  }
-  return (
-    <div className="panel stack narrow center">
-      <Art n={1} />
-      <h3>Какой вкус хочется сегодня?</h3>
-      <div className="options">
-        {[
-          "Ягодный с кислинкой",
-          "Тропики без мяты",
-          "Сладкий десерт",
-          "Лёгкий и свежий",
-          ...(mixes.length ? ["В моём вкусе"] : []),
-        ].map((x) => (
-          <button key={x} disabled={busy} onClick={() => ask(x)}>
-            {x}
-          </button>
-        ))}
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(q.trim());
-        }}
-      >
-        <input
-          aria-label="Ваши пожелания"
-          value={q}
-          onChange={(e) => set(e.target.value)}
-          maxLength={220}
-          placeholder="Например, цитрусы без мяты"
-        />
-        <button
-          className="primary"
-          disabled={!q.trim() || busy}
-          aria-label="Подобрать"
-        >
-          <ArrowRight />
-        </button>
-      </form>
-      {error && <div role="alert">{error}</div>}
-      {busy ? (
-        <p>Подбираю сочетание…</p>
-      ) : answer ? (
-        <div className="stack answer" aria-live="polite">
-          <small>{answer.source}</small>
-          <MixInfo mix={answer.mix} />
-          <p>{answer.reason}</p>
-          <button className="primary" onClick={() => edit(answer.mix)}>
-            Открыть в конструкторе
-          </button>
-        </div>
-      ) : (
-        <small>
-          {live
-            ? "Для подбора передаются пожелания и вкусы. Не указывайте личные данные."
-            : "В демо подбор работает по каталогу и сохранённым вкусам."}
-        </small>
-      )}
     </div>
   );
 }

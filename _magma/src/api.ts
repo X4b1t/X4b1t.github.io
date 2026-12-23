@@ -7,7 +7,7 @@ import {
   initial,
   transact,
 } from "./domain";
-import { suggest, type Suggestion } from "./sommelier";
+import type { Reply } from "./conversation";
 import { live, tg } from "./telegram";
 const key = "magma:demo:2";
 function seed(): State {
@@ -83,9 +83,13 @@ export async function request(a: Action): Promise<View> {
   };
   return navigator.locks ? navigator.locks.request(key, run) : run();
 }
-export async function advise(query: string, mixes: Mix[]): Promise<Suggestion> {
+export async function advise(query: string, mixes: Mix[]): Promise<Reply> {
   if (live) return post("advice", { query });
-  return suggest(query, mixes);
+  const { intent, reading } = await import("./conversation");
+  const id = intent(query);
+  return id === "mix"
+    ? (await import("./sommelier")).suggest(query, mixes)
+    : reading(id);
 }
 export function message(e: unknown) {
   return e instanceof Error && /[а-я]/i.test(e.message)

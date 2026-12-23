@@ -1,3 +1,4 @@
+import { bookCommand } from "./reading";
 import { setTimeout as pause } from "node:timers/promises";
 import { openStore } from "./store";
 import { Problem } from "../src/domain";
@@ -37,7 +38,7 @@ async function poll() {
         if (
           m?.chat.type === "private" &&
           m.from?.id === m.chat.id &&
-          /^\/(start|gift|id)(\s|$)/.test(m.text ?? "")
+          /^\/(start|gift|id|fact|ask)(\s|$)/.test(m.text ?? "")
         ) {
           const actor = {
             id: String(m.from.id),
@@ -45,7 +46,10 @@ async function poll() {
             admin: false,
           };
           let text = "Ваш Telegram ID — " + actor.id;
-          if (m.text !== "/id") {
+          const [command, ...words] = m.text.split(/\s+/);
+          if (command === "/fact" || command === "/ask") {
+            text = bookCommand(command, words.join(" "), u.update_id);
+          } else if (command !== "/id") {
             try {
               const { me, bookings } = store.run(actor, { type: "gift" });
               text = me.used
@@ -54,7 +58,7 @@ async function poll() {
                   ? "Первый визит завершён. Выберите стол на следующий вечер."
                   : "Магма · 18+\n\nНа первый визит дарим чайник чая. Покажите код " +
                     me.code +
-                    " администратору. Получить подарок можно один раз.\n\nВыберите стол в приложении.";
+                    " администратору. Получить подарок можно один раз.\n\nВыберите стол в приложении.\n\n/fact — история от сомелье\n/ask — задать вопрос о кальянах";
             } catch (e) {
               if (e instanceof Problem) text = e.message;
               else throw e;

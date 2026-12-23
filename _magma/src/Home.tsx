@@ -41,11 +41,7 @@ export function Home({
     data.bookings.some((b) => b.user === data.me.id && b.status === "done");
   const cards = [
     ["Конструктор", "Соберите свой кальян", "mix"],
-    [
-      "AI-сомелье",
-      data.me.mixes.length ? "С учётом ваших вкусов" : "Подберём вкус для вас",
-      "ai",
-    ],
+    ["AI-сомелье", "Подбор вкуса и истории", "ai"],
     [
       finished ? "Мои визиты" : data.me.code ? "Ваш подарок" : "Чай в подарок",
       finished

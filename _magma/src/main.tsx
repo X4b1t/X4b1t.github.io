@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import {
   House,
   CalendarDays,
@@ -15,9 +15,10 @@ import { request, message } from "./api";
 import { Title } from "./ui";
 import { Home } from "./Home";
 import { CRM } from "./CRM";
-import { Builder, Profile, Sommelier, Present } from "./Guest";
+import { Builder, Profile, Present } from "./Guest";
 import Reserve from "./Reserve";
 import "./style.css";
+const Sommelier = lazy(() => import("./Sommelier"));
 const names = {
   home: "Главная",
   reserve: "Бронирование",
@@ -37,11 +38,13 @@ const nav = [
 ] as const;
 function App() {
   const [page, set] = useState<Page>(
-      new URLSearchParams(location.search).has("booking")
-        ? "reserve"
-        : new URLSearchParams(location.search).has("builder")
-          ? "mix"
-          : "home",
+      new URLSearchParams(location.search).has("sommelier")
+        ? "ai"
+        : new URLSearchParams(location.search).has("booking")
+          ? "reserve"
+          : new URLSearchParams(location.search).has("builder")
+            ? "mix"
+            : "home",
     ),
     [data, show] = useState<View>(),
     [loading, busy] = useState(false),
@@ -227,7 +230,11 @@ function App() {
             }}
           />
         )}
-        {page === "ai" && <Sommelier {...{ data, edit }} />}
+        {page === "ai" && (
+          <Suspense fallback={<p role="status">Открываю библиотеку…</p>}>
+            <Sommelier {...{ data, edit }} />
+          </Suspense>
+        )}
         {page === "profile" && (
           <Profile
             {...props}
