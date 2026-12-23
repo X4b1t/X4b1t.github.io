@@ -8,7 +8,7 @@ import {
   WebGLRenderer,
   Vector3,
 } from "three";
-import { buildLounge, seats, zones } from "./lounge";
+import { buildLounge, seats, zones, lowView } from "./lounge";
 import { apply, frame, interpolate, type Viewpoint } from "./camera";
 import { ChevronRight, UsersRound } from "lucide-react";
 import { hookah, tableOffset } from "./hookah";
@@ -37,10 +37,52 @@ export default function Hall(props: Props) {
     const scene = new Scene();
     const material = new ShaderMaterial({
       vertexColors: true,
+      uniforms: {
+        lamps: { value: seats.map((t) => new Vector3(t.x, 2.29, t.z)) },
+      },
       vertexShader:
-        "varying vec3 tint;void main(){tint=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        "varying vec3 tint;void main(){gl_FragColor=vec4(tint,1.);}",
+        "varying vec3 tint;varying vec3 wp;void main(){wp=position;tint=color;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `
+        varying vec3 tint;
+        varying vec3 wp;
+        uniform vec3 lamps[8];
+        float grain(vec3 p){
+          p=fract(p*.1031);
+          p+=dot(p,p.yzx+33.33);
+          return fract((p.x+p.y)*p.z);
+        }
+        float pool(vec2 offset,float radius) {
+          return exp(-dot(offset,offset)*radius);
+        }
+        void main(){
+          vec3 rgb=tint;
+          float d=length(cameraPosition-wp);
+          float fibre=grain(floor(wp*240.))-.5;
+          float band=grain(floor(wp*vec3(3.,5.,189.)))-.5;
+          if(wp.y>.816 && wp.y<.904 && tint.r>1.2*tint.b) rgb*=1.+band*.093;
+          rgb*=1.+fibre*.11/(1.+d*.25);
+          // Warm pools under each shade, reflected blue from the shelves.
+          vec3 N=normalize(cross(dFdx(wp),dFdy(wp)));
+          if(cameraPosition.y<2.46 && max(rgb.r,rgb.b)<.985){
+            vec3 V=normalize(cameraPosition-wp);
+            float diff=0.;
+            float spec=0.;
+            for(int i=0;i<8;i++){
+              vec3 L=lamps[i]-wp;
+              float w=1./(.7+dot(L,L));
+              vec3 H=normalize(normalize(L)+V);
+              diff+=w*max(0.,dot(N,normalize(L)));
+              spec+=w*pow(max(dot(N,H),0.),25.);
+            }
+            float ao=.77+.23*smoothstep(.0,.28,wp.y);
+            rgb*=ao*(vec3(.64,.62,.68)+diff*vec3(1.06,.92,.73));
+            rgb+=vec3(1.,.74,.49)*spec*.39;
+            rgb+=vec3(.26,.032,.115)*pool(wp.xy-vec2(-.67,2.5),2.8)*pool(vec2(wp.z+2.42,0.),.91);
+            rgb+=vec3(.066,.084,.34)*pool(wp.yz-vec2(1.28,-4.52),1.24)*pool(vec2(wp.x+.67,0.),.17);
+            rgb+=vec3(.47,.052,.18)*pool(wp.xz-vec2(-1.45,4.89),.18);
+          }
+          gl_FragColor=vec4(rgb,1.);
+        }`,
     });
     const meshes = parts.map((part) => new Mesh(part, material));
     scene.add(...meshes);
@@ -62,6 +104,7 @@ export default function Hall(props: Props) {
         fail(true);
         return;
       }
+    canvas.setAttribute("aria-label", "Интерактивная 3D-модель Магмы");
     root.prepend(canvas);
     const halos = document.createElement("canvas");
     halos.className = "halos";
@@ -101,9 +144,12 @@ export default function Hall(props: Props) {
       };
       for (const { x, z } of seats) {
         light(x + 0.41, 1.07, z - 0.138, "#ffab3e", 0.31);
-        if (meshes[1].visible) light(x, 2.45, z, "#ffa344", 1.08);
+        if (camera.position.y < 2.46) light(x, 2.45, z, "#ffa344", 1.08);
       }
-      for (const x of [-2, 6]) light(x, 2.55, -4.6, "#ff0074", 2.03);
+      if (camera.position.y < 2.46) {
+        light(-0.67, 2.55, -2.38, "#ff0074", 1.64);
+        light(-1.49, 2.55, 4.7, "#ff0074", 1.95);
+      }
     }
     const lost = () => fail(true);
     canvas.addEventListener("webglcontextlost", lost);
@@ -193,7 +239,8 @@ export default function Hall(props: Props) {
     function draw(p: ReturnType<typeof frame>, fast = false) {
       pose = p;
       apply(camera, p, w / h);
-      meshes[1].visible = p.eye.y < 2.46;
+      for (const m of meshes)
+        m.visible = !lowView(m.geometry) || p.eye.y < 2.46;
       if (model && spin) {
         model.geometry
           .translate(-pivot.x, -pivot.y, -pivot.z)
@@ -202,7 +249,7 @@ export default function Hall(props: Props) {
         rotation = (rotation + spin) % (2 * Math.PI);
         spin = 0;
       }
-      const visible = meshes[1].visible ? [...parts] : [parts[0]];
+      const visible = parts.filter((_, i) => meshes[i].visible);
       if (model) visible.push(model.geometry);
       if (gl) gl.render(scene, camera);
       else
@@ -256,7 +303,11 @@ export default function Hall(props: Props) {
         yaw: next.yaw + 0.095,
       };
       const duration =
-        reduce.matches || (!pose && state.current.preview)
+        reduce.matches ||
+        (!pose &&
+          (state.current.preview ||
+            state.current.walk != null ||
+            state.current.table))
           ? 0
           : !pose
             ? 620
@@ -301,7 +352,13 @@ export default function Hall(props: Props) {
     });
     size.observe(root);
     function hit(e: PointerEvent) {
-      if (!pose || state.current.table || animation) return -1;
+      if (
+        !pose ||
+        state.current.walk != null ||
+        state.current.table ||
+        animation
+      )
+        return -1;
       const bounds = root.getBoundingClientRect();
       const dir = new Vector3(
         (2 * (e.clientX - bounds.left)) / w - 1,
@@ -315,24 +372,19 @@ export default function Hall(props: Props) {
         .clone()
         .addScaledVector(dir, (0.9 - pose.eye.y) / dir.y);
       if (Math.abs(p.z) > 4.86 || Math.abs(p.x) > 8) return -1;
-      const z = p.x < 0 ? 0 : p.x < 4 ? 1 : 2;
-      if (state.current.zone === -1) return z;
-      return seats.findIndex(
-        (v, i) =>
-          tables[i].room === state.current.zone &&
-          Math.abs(p.x - v.x) < 1.73 &&
-          Math.abs(p.z - v.z) < 1.84 &&
-          !state.current.disabled.includes(i + 1),
-      );
+      if (state.current.zone === -1)
+        return p.x < -3.13 ? 1 : p.x > 2.02 ? 0 : 2;
+      let best = -1,
+        distance = 3.4;
+      for (const [i, seat] of seats.entries()) {
+        const d = seat.distanceToSquared(p);
+        if (tables[i].room === state.current.zone && d < distance) {
+          distance = d;
+          best = i;
+        }
+      }
+      return state.current.disabled.includes(best + 1) ? -1 : best;
     }
-    canvas.onpointerdown = (e) => {
-      if (animation || dragging) return;
-      canvas.setPointerCapture(e.pointerId);
-      x = e.clientX;
-      y = e.clientY;
-      dragging = true;
-      hasMoved = false;
-    };
     canvas.onpointermove = (e) => {
       if (!dragging) {
         const i = hit(e);
@@ -363,7 +415,7 @@ export default function Hall(props: Props) {
           });
         return;
       }
-      const seated = !!state.current.table;
+      const seated = !!state.current.table || state.current.walk != null;
       yaw += dx * (seated ? 0.006 : -0.006);
       pitch = Math.min(
         seated ? 0.59 : 0.4,
@@ -418,6 +470,7 @@ export default function Hall(props: Props) {
       prev.preview !== props.preview ||
       prev.table !== table ||
       prev.zone !== zone ||
+      prev.walk !== props.walk ||
       (!props.preview && prev.reset !== props.reset)
     )
       refresh.current();
@@ -430,7 +483,8 @@ export default function Hall(props: Props) {
     </div>
   ) : (
     <div className="tour" ref={host}>
-      {!table &&
+      {props.walk == null &&
+        !table &&
         (zone < 0
           ? rooms.map((name, i) => {
               const free = tables.filter(

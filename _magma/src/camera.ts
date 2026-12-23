@@ -1,7 +1,13 @@
 import { PerspectiveCamera, Vector3, MathUtils } from "three";
+import { viewpoints } from "./layout";
 import { seats, zones } from "./lounge";
 import { tableOffset } from "./hookah";
-export type Viewpoint = { zone: number; table: number; preview?: boolean };
+export type Viewpoint = {
+  zone: number;
+  table: number;
+  preview?: boolean;
+  walk?: number;
+};
 type Pose = {
   eye: Vector3;
   yaw: number;
@@ -22,6 +28,16 @@ export function frame(
 ): Pose {
   const { table, zone } = view,
     aspect = w / (h - padding);
+  const walk = viewpoints[view.walk ?? -1];
+  if (walk)
+    return {
+      eye: new Vector3(walk.x, 1.56, walk.z),
+      yaw: walk.yaw + yawOffset,
+      pitch: walk.pitch + pitchOffset,
+      distance: 1.21,
+      shift: 0,
+      fov: MathUtils.clamp(86 / Math.sqrt(w / h), 55, 96),
+    };
   if (table) {
     const center = seats[table - 1];
     if (view.preview) {
@@ -47,7 +63,9 @@ export function frame(
       };
     }
     return {
-      eye: center.clone().add(new Vector3(0.1, 0.415, 1.201)),
+      eye: center
+        .clone()
+        .add(new Vector3(0.1, 0.415, table >= 7 ? 0.937 : 1.201)),
       distance: 1.21,
       shift: 0,
       yaw: yawOffset + 0.085,
@@ -61,7 +79,7 @@ export function frame(
   const pivot = all ? new Vector3(0, 0.83, 0) : zones[zone];
   const yaw =
     (all && portrait
-      ? 1.48
+      ? 1.545
       : slim && !portrait
         ? 1.1
         : all
@@ -69,7 +87,7 @@ export function frame(
           : slim
             ? 0.115
             : -0.19) + yawOffset;
-  const pitch = MathUtils.clamp((all ? 1.022 : 0.86) + pitchOffset, 0.61, 1.42);
+  const pitch = MathUtils.clamp((all ? 1.087 : 0.86) + pitchOffset, 0.61, 1.42);
   const fov = all ? 37 : 42;
   const back = new Vector3().setFromSphericalCoords(1, pi / 2 - pitch, yaw);
   const right = new Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -77,9 +95,10 @@ export function frame(
   // Fit all corners at their projected depths, including rotated portrait layouts.
   const scale = 1 / Math.tan((fov * pi) / 360);
   let distance = 0;
-  const half = all ? 8.12 : slim ? 2 : 4;
+  const half = all ? 8.02 : zone === 1 ? 2.04 : zone === 2 ? 2.66 : 3.02;
+  const depth = all ? 4.93 : zone === 2 ? 4.98 : 4.19;
   for (const x of [-half, half])
-    for (const z of [-4.85, 4.85])
+    for (const z of [-depth, depth])
       for (const y of [-0.95, 1.84]) {
         const v = new Vector3(x, y, z);
         distance = Math.max(

@@ -6,11 +6,10 @@ import { elements, projectTube, longitude } from "../src/optics";
 test("Each table starts on a different interior view and has three more directions", () => {
   assert.equal(layouts.length, tables.length);
   assert.deepEqual(layouts.map((l) => l.view).sort(), [0, 1, 2, 3, 4, 5, 6, 7]);
-  for (const { id, room } of tables) {
-    const { view, sides, x, y } = layouts[id - 1];
+  for (const { id } of tables) {
+    const { view, sides } = layouts[id - 1];
     assert.equal(new Set([view, ...sides]).size, 4);
     assert.ok(sides.every((n) => n >= 0 && n < 8));
-    assert.equal(x < 804 ? 0 : y < 409 ? 1 : 2, room);
   }
 });
 test("All 144 sets have overlapping joints and valid source rectangles", () => {

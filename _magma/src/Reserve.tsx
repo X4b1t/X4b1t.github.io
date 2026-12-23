@@ -34,7 +34,7 @@ import {
 import { useButtons, live, tg } from "./telegram";
 import { Kit, RecipeControls } from "./Kit";
 import { MixInfo } from "./ui";
-import { layouts } from "./layout";
+import { layouts, viewpoints } from "./layout";
 import views from "./assets/views.webp";
 import views2 from "./assets/views2.webp";
 function SeatImage({ id }: { id: number }) {
@@ -90,6 +90,10 @@ export default function Reserve({
       ? [attach, ...data.me.mixes]
       : data.me.mixes;
 
+  const [walk, look] = useState<number | undefined>(() =>
+    new URLSearchParams(location.search).has("tour") ? 0 : undefined,
+  );
+  const [geometry, showModel] = useState(false);
   const [reset, recenter] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const d = days.findIndex((group) => group.includes(time));
@@ -105,6 +109,7 @@ export default function Reserve({
   const exit = () => {
     if (loading) return;
     if (panel) open(null);
+    else if (walk != null) look(undefined);
     else if (draft) edit(undefined);
     else if (choice) select(0);
     else if (zone >= 0) setZone(-1);
@@ -113,6 +118,7 @@ export default function Reserve({
   function choose(z: number, id: number) {
     if (disabled.includes(id)) return;
     if (tg?.isVersionAtLeast("6.1")) tg.HapticFeedback.selectionChanged();
+    look(undefined);
     setZone(z);
     select(id);
     open(null);
@@ -211,9 +217,13 @@ export default function Reserve({
     </button>
   );
   return (
-    <section className={"booking-tour" + (table ? " seated" : "")}>
+    <section
+      className={"booking-tour" + (table || walk != null ? " seated" : "")}
+    >
       <Suspense fallback={<div className="plan-error">Открываем 3D-зал…</div>}>
         <Hall
+          geometry={geometry}
+          walk={walk}
           mix={draft ?? attach}
           preview={!!draft && !!table}
           zone={zone}
@@ -230,9 +240,22 @@ export default function Reserve({
         </button>
         <div className="tour-title" aria-live="polite">
           <small>
-            MAGMA <i /> {zone < 0 ? "01 / 03" : table ? "03 / 03" : "02 / 03"}
+            MAGMA <i />{" "}
+            {walk != null
+              ? "3D-ТУР"
+              : zone < 0
+                ? "01 / 03"
+                : table
+                  ? "03 / 03"
+                  : "02 / 03"}
           </small>
-          <h1>{draft ? "Кальян · стол №" + choice : title}</h1>
+          <h1>
+            {walk != null
+              ? viewpoints[walk].label
+              : draft
+                ? "Кальян · стол №" + choice
+                : title}
+          </h1>
         </div>
         <div className="row">
           {!draft && list}
@@ -245,7 +268,27 @@ export default function Reserve({
           </button>
         </div>
       </div>
-      {draft && table ? (
+      {walk != null ? (
+        <div className="tour-bottom walk-nav">
+          <div className="tour-hint">
+            <Panorama size={17} /> Проведите по экрану, чтобы осмотреться
+          </div>
+          <div className="tour-dock">
+            {viewpoints.map(({ label }, index) => (
+              <button
+                key={label}
+                aria-pressed={index === walk}
+                onClick={() => look(index)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button className="primary" onClick={() => look(undefined)}>
+            К выбору стола <ArrowRight size={18} />
+          </button>
+        </div>
+      ) : draft && table ? (
         <div className="kit-overlay">
           <div className="kit-head split">
             <button onClick={() => open("recipe")}>
@@ -275,6 +318,13 @@ export default function Reserve({
         </div>
       ) : (
         <div className="tour-bottom">
+          <button
+            className="view-mode"
+            onClick={() => (table ? showModel((v) => !v) : look(0))}
+          >
+            <Panorama size={18} />
+            {table ? (geometry ? "Фоторакурс" : "Вид в 3D") : "3D-тур по залу"}
+          </button>
           <div className="tour-hint">
             {table ? (
               <>

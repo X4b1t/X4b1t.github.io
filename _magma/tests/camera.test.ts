@@ -54,3 +54,25 @@ test("Geometry contains valid positions, vertex colours and triangle indices", (
     assert.ok(g.index!.array.every((i) => i < position.count));
   }
 });
+
+import { viewpoints } from "../src/layout";
+import { lowView } from "../src/lounge";
+test("Each table is in the correct part of the cutaway and seats face its surface", () => {
+  const parts = buildLounge();
+  assert.ok(parts.some(lowView));
+  for (const t of tables) {
+    const mesh = parts.find((p) => p.name.startsWith("Table " + t.id + " "))!;
+    assert.ok(mesh && !lowView(mesh));
+    mesh.computeBoundingBox();
+    const seat = seats[t.id - 1];
+    assert.ok(mesh.boundingBox!.containsPoint(seat));
+    assert.equal(seat.x < -3.13 ? 1 : seat.x > 2.02 ? 0 : 2, t.room);
+  }
+  for (const [walk, v] of viewpoints.entries()) {
+    const pose = frame({ zone: -1, table: 0, walk }, 390, 844);
+    assert.deepEqual(pose.eye.toArray(), [v.x, 1.56, v.z]);
+    const turned = frame({ zone: -1, table: 0, walk }, 390, 844, Math.PI);
+    assert.ok(pose.eye.equals(turned.eye));
+    assert.ok(Math.abs(turned.yaw - pose.yaw - Math.PI) < 1e-6);
+  }
+});
