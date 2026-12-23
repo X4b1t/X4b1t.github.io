@@ -48,7 +48,9 @@ function App() {
     [toast, notify] = useState(""),
     [error, fail] = useState("");
   const [room, zone] = useState<number>(),
-    [mix, change] = useState<Mix>(initial),
+    [mix, change] = useState<Mix>(
+      live ? initial : { ...initial, bowl: "Апельсин" },
+    ),
     [attached, attach] = useState<Mix>();
   const initialized = useRef(false),
     lock = useRef(false),

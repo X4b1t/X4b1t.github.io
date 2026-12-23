@@ -33,7 +33,26 @@ import {
 } from "./domain";
 import { useButtons, live, tg } from "./telegram";
 import { Kit, RecipeControls } from "./Kit";
-import { MixInfo, Room } from "./ui";
+import { MixInfo } from "./ui";
+import { layouts } from "./layout";
+import views from "./assets/views.webp";
+import views2 from "./assets/views2.webp";
+function SeatImage({ id }: { id: number }) {
+  const { view } = layouts[id - 1];
+  return (
+    <div
+      className="room"
+      style={{
+        backgroundImage: "url(" + (view < 4 ? views : views2) + ")",
+        backgroundSize: "200% 200%",
+        backgroundPosition:
+          (view % 2 ? "right" : "left") +
+          " " +
+          (view % 4 < 2 ? "top" : "bottom"),
+      }}
+    />
+  );
+}
 const Hall = lazy(() => import("./Hall"));
 type Props = {
   data: View;
@@ -272,7 +291,13 @@ export default function Reserve({
           {table && (
             <button
               className="customize"
-              onClick={() => edit(attach ?? data.me.mixes[0] ?? initial)}
+              onClick={() =>
+                edit(
+                  attach ??
+                    data.me.mixes[0] ??
+                    (live ? initial : { ...initial, bowl: "Апельсин" }),
+                )
+              }
             >
               <SlidersHorizontal size={17} />
               {attach
@@ -503,7 +528,7 @@ export default function Reserve({
           {panel === "review" && table && (
             <>
               <div className="selected">
-                <Room n={table.room} />
+                <SeatImage id={table.id} />
                 <h3>
                   {rooms[table.room]} · Стол №{table.id}
                 </h3>

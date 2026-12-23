@@ -73,3 +73,21 @@ test("Equipment changes before and during a booking", async ({ page }) => {
   await page.getByLabel("Поиск гостей").fill("Кокос");
   await expect(page.getByText(/Капля · Карбон · Кокос/).first()).toBeVisible();
 });
+test("Detail view and table camera load on a phone", async ({ page }) => {
+  await page.goto("/?builder");
+  await expect(page.locator(".studio.ready canvas")).toBeVisible();
+  await page.getByRole("button", { name: "Чаша крупно" }).click();
+  await page.getByRole("button", { name: "Ананас", exact: true }).click();
+  await page.getByRole("button", { name: "Весь кальян" }).click();
+  await page.goto("/?booking");
+  await page.getByRole("button", { name: "Основной зал" }).click();
+  await page.getByRole("button", { name: "Стол №4", exact: true }).click();
+  await expect(page.locator(".lens.ready canvas")).toHaveAccessibleName(
+    "Вид из-за стола №4",
+  );
+  await page.getByRole("button", { name: "Собрать кальян" }).click();
+  await page.getByRole("button", { name: "Кокос", exact: true }).click();
+  await page.getByRole("button", { name: /На стол ·/ }).click();
+  await page.getByRole("button", { name: "Продолжить" }).click();
+  await expect(page.getByText(/Конус · Сталь · Кокос/)).toBeVisible();
+});

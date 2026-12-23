@@ -1763,3 +1763,168 @@ body:has(.booking-tour) {
     padding-inline: 1px;
   }
 }
+.tour.real {
+  background: radial-gradient(ellipse at center, #392535, #110f16 74%);
+}
+.plan-scene {
+  position: absolute;
+  inset: calc(var(--top) + 60px) 0 calc(var(--bottom) + 136px);
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  transition: opacity 0.3s;
+}
+.plan-scene:active {
+  cursor: grabbing;
+}
+.floor-model {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1536px;
+  height: 1024px;
+  transform-origin: 0 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  will-change: transform;
+}
+.floor-model img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  clip-path: polygon(
+    1.8% 6.5%,
+    98.5% 6.5%,
+    98.5% 91.5%,
+    58.6% 91.5%,
+    58.6% 94.5%,
+    34% 94.5%,
+    34% 91.5%,
+    1.8% 91.5%
+  );
+}
+.floor-model:before {
+  content: "";
+  position: absolute;
+  inset: 6.6% 1.8% 8.6%;
+  border-radius: 5px;
+  transform: translateZ(-18px);
+  background: #241b1b;
+  box-shadow:
+    0 0 0 4px #503935,
+    0 24px 66px #090510ad;
+}
+.oak {
+  position: absolute;
+  transform: translateZ(16px);
+  background-image: url("./assets/floor.webp");
+  background-size: 1536px 1024px;
+  box-shadow:
+    0 4px 2px #714126,
+    0 9px 19px #1407099e;
+}
+.at-seat .plan-scene {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s 0.56s;
+}
+.lens {
+  position: absolute;
+  inset: 0;
+}
+.lens:not(.ready) .plan-error {
+  animation: signal 0.25s 0.62s both;
+}
+@keyframes signal {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.lens.ready {
+  opacity: 1;
+  transition: opacity 0.38s;
+}
+.lens:not(.studio).ready {
+  animation: arrival 0.85s ease both;
+}
+@keyframes arrival {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+.tour.real .lens canvas {
+  filter: none;
+}
+.tour.real .lens.studio canvas {
+  touch-action: pan-y;
+}
+.tour.real:has(.studio)::before {
+  display: none;
+}
+.macro {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  background: #100a16d9;
+  border: 1px solid #fff3;
+  backdrop-filter: blur(10px);
+  font-size: 12px;
+  min-height: 35px;
+  gap: 5px;
+  padding: 6px 13px;
+  color: #fff;
+  border-radius: 30px;
+}
+.model-stage .spin-tip {
+  font-size: 10px;
+  gap: 4px;
+}
+@media (max-width: 370px) {
+  .model-stage .spin-tip {
+    font-size: 0;
+    gap: 0;
+  }
+}
+.booking-tour .tour.real.at-seat:after {
+  background: linear-gradient(
+    180deg,
+    #09040b9c,
+    transparent 21%,
+    transparent 72%,
+    #07050de0
+  );
+}
+.tour.real.at-seat::before {
+  display: none;
+}
+.tour.real .plan-error {
+  background: #170f19;
+}
+@media (max-height: 520px) {
+  .plan-scene {
+    inset: calc(var(--top) + 44px) 0 calc(var(--bottom) + 52px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour.real .lens.ready,
+  .plan-scene {
+    animation: none;
+    transition: none;
+  }
+}
+.selected:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(transparent 22%, #060509e6 93%);
+}

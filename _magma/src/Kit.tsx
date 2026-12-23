@@ -175,6 +175,7 @@ export function Display({ mix }: { mix: Mix }) {
       <Suspense fallback={<div className="plan-error">Собираем модель…</div>}>
         <Hall
           preview
+          studio
           table={4}
           mix={mix}
           zone={0}
@@ -187,7 +188,7 @@ export function Display({ mix }: { mix: Mix }) {
       <span className="model-price">{price(mix)} ₽</span>
       <small className="spin-tip">
         <Rotate3D size={17} />
-        Поверните кальян свайпом
+        Поворот свайпом
       </small>
       <button
         aria-label="Сбросить поворот"
