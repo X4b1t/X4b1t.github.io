@@ -1,3 +1,5 @@
+import { membership, target } from "./loyalty";
+import { WalletCards, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { Gift, ArrowRight, Bookmark } from "lucide-react";
 import {
@@ -162,13 +164,31 @@ export function Profile({
   gift,
   book,
   crm,
-}: Common & Edit & { gift: () => void; book: () => void; crm: () => void }) {
+  club,
+}: Common &
+  Edit & {
+    gift: () => void;
+    book: () => void;
+    crm: () => void;
+    club: () => void;
+  }) {
   const { me } = data;
+  const { progress, open } = membership(me, data.bookings);
   const mine = data.bookings.filter((b) => b.user === me.id);
   return (
     <div className="columns">
       <div className="panel stack">
         <h3>{me.name}</h3>
+        <button className="my-club split" onClick={club}>
+          <WalletCards />
+          <span>
+            Карта лояльности
+            <small>
+              Визиты · {progress} из {target}　Призы · {open.length}
+            </small>
+          </span>
+          <ChevronRight />
+        </button>
         <button className="soft" onClick={gift}>
           <Gift size={19} />
           Мой подарок

@@ -91,3 +91,17 @@ test("Detail view and table camera load on a phone", async ({ page }) => {
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByText(/Конус · Сталь · Кокос/)).toBeVisible();
 });
+test("Wheel, voucher and CRM", async ({ page }) => {
+  await page.goto("/?wheel");
+  await page.getByRole("button", { name: /Крутить ·/ }).click();
+  const code = await page.locator(".reward-code").innerText();
+  await page.getByText("Моя карта и призы").click();
+  await expect(page.getByText(code)).toBeVisible();
+  await page.getByRole("button", { name: "CRM", exact: true }).click();
+  await page.getByLabel("Поиск гостей").fill(code);
+  await page.getByText("Выдать приз").click();
+  await page.getByText("Подтвердить приз").click();
+  await expect(page.getByText("Приз выдан")).toBeVisible();
+  await page.goto("/?club");
+  await expect(page.getByText("Пока нет активных призов")).toBeVisible();
+});

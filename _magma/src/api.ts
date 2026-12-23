@@ -9,7 +9,7 @@ import {
 } from "./domain";
 import type { Reply } from "./conversation";
 import { live, tg } from "./telegram";
-const key = "magma:demo:2";
+export const demoKey = "magma:demo:2";
 function seed(): State {
   const times = calendar();
   const guests = [
@@ -70,18 +70,20 @@ async function post<T>(path: string, data: unknown): Promise<T> {
 export async function request(a: Action): Promise<View> {
   if (live) return post("action", a);
   const run = () => {
-    const data = localStorage.getItem(key);
+    const data = localStorage.getItem(demoKey);
     const state: State = data ? JSON.parse(data) : seed();
+    const self = state.guests.find((g) => g.id === "demo");
+    const before = JSON.stringify(self);
     const view = transact(
       state,
       { id: "demo", name: "Максим Крылов", admin: true },
       a,
     );
-    if (!data || a.type !== "view")
-      localStorage.setItem(key, JSON.stringify(state));
+    if (!data || a.type !== "view" || before !== JSON.stringify(self))
+      localStorage.setItem(demoKey, JSON.stringify(state));
     return view;
   };
-  return navigator.locks ? navigator.locks.request(key, run) : run();
+  return navigator.locks ? navigator.locks.request(demoKey, run) : run();
 }
 export async function advise(query: string, mixes: Mix[]): Promise<Reply> {
   if (live) return post("advice", { query });

@@ -1,3 +1,4 @@
+import { ClubLinks } from "./Club";
 import { useState } from "react";
 import {
   ArrowUpRight,
@@ -41,7 +42,7 @@ export function Home({
     data.bookings.some((b) => b.user === data.me.id && b.status === "done");
   const cards = [
     ["Конструктор", "Соберите свой кальян", "mix"],
-    ["AI-сомелье", "Подбор вкуса и истории", "ai"],
+    ["AI-сомелье", "Чат и подбор вкуса", "ai"],
     [
       finished ? "Мои визиты" : data.me.code ? "Ваш подарок" : "Чай в подарок",
       finished
@@ -108,6 +109,7 @@ export function Home({
           <ChevronRight />
         </button>
       )}
+      <ClubLinks data={data} go={go} />
       <h2>Для вас</h2>
       <section className="cards">
         {cards.map(([name, desc, p], i) => (

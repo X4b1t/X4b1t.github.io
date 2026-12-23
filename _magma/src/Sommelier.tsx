@@ -1,55 +1,114 @@
-import { useRef, useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
 import {
-  ArrowRight,
-  ArrowUpRight,
   BookOpen,
-  ChevronLeft,
+  ArrowUp,
+  ArrowUpRight,
   ChevronRight,
-  Shuffle,
   Sparkles,
+  X,
+  Trash2,
+  ArrowRight,
 } from "lucide-react";
 import { type View, type Mix } from "./domain";
 import { advise, message } from "./api";
-import { Art, MixInfo } from "./ui";
+import { MixInfo, Art } from "./ui";
 import { live } from "./telegram";
-import { intent, reading, type Reply } from "./conversation";
 import { isTopic, library, sources, topics, type Topic } from "./library";
+import {
+  chatReply,
+  refinements,
+  tastePhoto,
+  topicPhotos,
+  type Turn,
+  type Response,
+} from "./chat";
 import "./reader.css";
 
-const categories = Array.from(
-  new Set(topics.map((id) => library[id].category)),
-).reverse();
-function Note({ id, go }: { id: Topic; go: (id: Topic) => void }) {
-  const entry = library[id];
+const groups = [
+  "История",
+  "Книги и искусство",
+  "Устройство",
+  "Вкус",
+  "Здоровье",
+];
+const captions = [
+  "Манго и маракуйя",
+  "Лесные ягоды",
+  "Лайм, мята и лёд",
+  "Десертные ноты",
+  "Цитрусы",
+  "Фанел и турка",
+  "Колба с инкрустацией",
+  "Восточная кофейня",
+  "Кокос и кальян",
+];
+function Photo({ n }: { n?: number }) {
+  if (n === undefined) return null;
   return (
-    <article className="note stack">
-      <span className="note-label">
-        <BookOpen size={16} />
-        {entry.category}
-      </span>
-      <h3>{entry.title}</h3>
-      <p>{entry.body}</p>
-      <section className="citations" aria-label="Источники">
-        <small>{entry.refs.length === 1 ? "Источник" : "Источники"}</small>
-        {entry.refs.map((key) => {
-          const [title, url] = sources[key];
-          return (
-            <a key={key} href={url} target="_blank" rel="noopener noreferrer">
-              {title}
-              <ArrowUpRight size={15} />
-            </a>
-          );
-        })}
-      </section>
-      {id !== "symptoms" && (
-        <button className="next-note" onClick={() => go(entry.next)}>
-          {library[entry.next].title}
-          <ChevronRight size={17} />
-        </button>
-      )}
-    </article>
+    <div className="photo-frame">
+      <div
+        className="chat-photo"
+        role="img"
+        aria-label={"Иллюстрация · " + captions[n]}
+        style={{
+          backgroundPosition:
+            (n % 3) * 50 + "% " + Math.floor(n / 3) * 50 + "%",
+        }}
+      />
+    </div>
   );
 }
+function Answer({
+  answer,
+  edit,
+}: {
+  answer: Response;
+  edit: (m: Mix) => void;
+}) {
+  if ("text" in answer) return <>{answer.text}</>;
+  if ("mix" in answer)
+    return (
+      <>
+        <Photo n={tastePhoto(answer.mix)} />
+        <MixInfo mix={answer.mix} />
+        <p>{answer.reason}</p>
+        <button className="primary" onClick={() => edit(answer.mix)}>
+          Открыть в конструкторе
+          <ArrowRight size={17} />
+        </button>
+      </>
+    );
+  if (!isTopic(answer.topic))
+    return (
+      <>
+        Пока не нашёл проверенного ответа. Попробуй уточнить вопрос или загляни
+        в библиотеку.
+      </>
+    );
+  const entry = library[answer.topic];
+  return (
+    <>
+      <Photo n={topicPhotos[answer.topic]} />
+      <b>{entry.title}</b>
+      <p>{entry.body}</p>
+      <details className="refs">
+        <summary>Источники · {entry.refs.length}</summary>
+        {entry.refs.map((key) => (
+          <a
+            key={key}
+            href={sources[key][1]}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {sources[key][0]} <ArrowUpRight size={15} />
+          </a>
+        ))}
+      </details>
+    </>
+  );
+}
+// Keep the last conversation in this app instance only, separate from the CRM.
+let memory: { guest: string; turns: Turn[] } | undefined;
 export default function Sommelier({
   data,
   edit,
@@ -57,206 +116,216 @@ export default function Sommelier({
   data: View;
   edit: (m: Mix) => void;
 }) {
-  const [q, set] = useState(""),
-    [busy, wait] = useState(false),
+  const guest = data.me.id;
+  const [thread, setThread] = useState<Turn[]>(() =>
+    memory?.guest === guest ? memory.turns : [],
+  );
+  const [pending, wait] = useState(""),
+    [q, set] = useState(""),
     [error, fail] = useState("");
-  const [trail, update] = useState<Reply[]>([]);
-  const [index, browse] = useState(false);
-  const seen = trail.flatMap((r) => ("topic" in r && r.topic ? [r.topic] : []));
-  const current = trail.at(-1);
-  const here = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  function focusAnswer() {
-    requestAnimationFrame(() => {
-      const el = here.current;
-      if (el && el.getBoundingClientRect().top > window.innerHeight * 0.38)
-        el.scrollIntoView({ block: "start" });
-      else if (el && el.getBoundingClientRect().top < 0)
-        el.scrollIntoView({ block: "start" });
-    });
+  const log = useRef<HTMLDivElement>(null),
+    modal = useRef<HTMLDialogElement>(null);
+  const [clear, confirm] = useState(false);
+  const last = thread.at(-1)?.answer;
+  const busy = !!pending;
+  useLayoutEffect(() => {
+    const el = log.current;
+    if (!el) return;
+    const latest = el.lastElementChild as HTMLElement | null;
+    if (latest)
+      el.scrollTop = Math.min(
+        el.scrollHeight - el.clientHeight,
+        latest.offsetTop - 12,
+      );
+  }, [thread, pending, error]);
+  function save(turns: Turn[]) {
+    memory = { guest, turns };
+    setThread(turns);
   }
-  function show(reply: Reply) {
-    update((prev) => [...prev.slice(-39), reply]);
-    browse(false);
-    set("");
-    fail("");
-    focusAnswer();
-  }
-  async function ask(value: string) {
-    const text = value.trim();
+  async function ask(raw: string) {
+    const text = raw.trim();
     if (!text || busy) return;
-    input.current?.blur();
-    const id = intent(text, seen);
-    if (id && id !== "mix") {
-      show(reading(id));
-      return;
-    }
-    wait(true);
+    modal.current?.close();
+    confirm(false);
+    set("");
+    wait(text);
     fail("");
-    browse(false);
     try {
-      const reply = await advise(text, data.me.mixes);
-      show("topic" in reply && !isTopic(reply.topic) ? reading(null) : reply);
+      const answer =
+        chatReply(text, thread) ?? (await advise(text, data.me.mixes));
+      save([...thread.slice(-39), { q: text, answer }]);
     } catch (e) {
+      set(text);
       fail(message(e));
     } finally {
-      wait(false);
+      wait("");
     }
   }
-  const mixPrompts = [
-    "Ягодный с кислинкой",
-    "Тропики без мяты",
-    "Сладкий десерт",
-    "Лёгкий и свежий",
-    ...(data.me.mixes.length ? ["В моём вкусе"] : []),
-  ];
-  const go = (id: Topic) => show(reading(id));
-  const prompts: Topic[] = ["origin", "mint", "bowl", "read"];
+  const topic =
+    last && "topic" in last && isTopic(last.topic) ? last.topic : undefined;
+  const picks =
+    topic === "symptoms"
+      ? []
+      : last && "mix" in last
+        ? refinements(last.mix)
+        : topic
+          ? [library[library[topic].next].title, "Ещё факт", "Подбери микс"]
+          : [
+              "Тропики без мяты",
+              "Удиви меня",
+              "Ягодный с кислинкой",
+              "Сладкий десерт",
+              "Лёгкий и свежий",
+              ...(data.me.mixes.length ? ["В моём вкусе"] : []),
+            ];
+  const choose = (id: Topic) => ask(library[id].title);
   return (
-    <div className="reader stack panel">
-      <div className="reader-head row">
+    <div className="chat">
+      <header className="chat-header row">
         <Art n={1} />
-        <div>
-          <h3>О чём поговорим?</h3>
+        <div className="chat-name">
+          <b>Сомелье Магмы</b>
           <small>
-            Подберу вкус или расскажу о кальянах со ссылками на источники.
+            {busy
+              ? "Печатает…"
+              : live
+                ? "В чате"
+                : "Демо · каталог и библиотека"}
           </small>
         </div>
-      </div>
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          ask(q);
-        }}
-      >
-        <input
-          ref={input}
-          aria-label="Вопрос или пожелания"
-          value={q}
-          disabled={busy}
-          onChange={(e) => set(e.target.value)}
-          maxLength={220}
-          placeholder="Вопрос или пожелания"
-          enterKeyHint="send"
-        />
         <button
-          className="primary"
-          aria-label="Спросить"
-          disabled={!q.trim() || busy}
-        >
-          <ArrowRight />
-        </button>
-      </form>
-      <div className="read-actions row">
-        <button disabled={busy} onClick={() => ask("Ещё факт")}>
-          <Shuffle size={17} />
-          {seen.length ? "Ещё факт" : "Удиви меня"}
-        </button>
-        <button
+          className="shelf-toggle"
           disabled={busy}
-          aria-expanded={index}
-          onClick={() => {
-            browse(!index);
-            fail("");
-            focusAnswer();
-          }}
+          aria-label="Библиотека"
+          onClick={() => modal.current?.showModal()}
         >
-          <BookOpen size={17} />
-          Библиотека
+          <BookOpen size={18} />
+          <span>Библиотека</span>
         </button>
-      </div>
-      <div ref={here} className="response" aria-live="polite">
-        {error && <p role="alert">{error}</p>}
-        {busy ? (
-          <p role="status">Ищу ответ…</p>
-        ) : index ? (
-          <section className="shelf">
-            <div className="split">
-              <strong>Библиотека</strong>
-              <small>Тем · {topics.length}</small>
-            </div>
-            {categories.map((group) => (
-              <details key={group}>
-                <summary>{group}</summary>
-                {topics
-                  .filter((id) => library[id].category === group)
-                  .map((id) => (
-                    <button key={id} onClick={() => go(id)}>
-                      {library[id].title}
-                      <ChevronRight size={17} />
-                    </button>
-                  ))}
-              </details>
-            ))}
-          </section>
-        ) : current ? (
-          <div className="stack">
-            {"mix" in current ? (
-              <div className="stack answer">
-                <small>{current.source}</small>
-                <MixInfo mix={current.mix} />
-                <p>{current.reason}</p>
-                <button className="primary" onClick={() => edit(current.mix)}>
-                  Открыть в конструкторе
-                </button>
-              </div>
-            ) : current.topic ? (
-              <Note id={current.topic} go={go} />
-            ) : (
-              <div className="answer">
-                На этот вопрос у меня пока нет проверенного ответа. Выбери тему
-                в библиотеке или уточни, что интересует.
-              </div>
-            )}
-            <button
-              className="read-back"
-              onClick={() => {
-                update(trail.slice(0, -1));
-                fail("");
-                focusAnswer();
-              }}
-            >
-              <ChevronLeft size={16} />
-              {trail.length > 1 ? "Предыдущий ответ" : "К вопросам"}
-            </button>
-          </div>
-        ) : null}
-      </div>
-      {!index && !busy && (
-        <div className="reader-suggestions">
-          <section className="shelf">
-            <div className="note-label">
-              <BookOpen size={16} />
-              Спросить сомелье
-            </div>
-            {prompts.map((id) => (
-              <button key={id} onClick={() => go(id)}>
-                {library[id].title}
-                <ChevronRight size={17} />
-              </button>
-            ))}
-          </section>
-          <section>
-            <div className="note-label">
-              <Sparkles size={16} />
-              Подобрать вкус
-            </div>
-            <div className="options">
-              {mixPrompts.map((x) => (
-                <button key={x} onClick={() => ask(x)}>
-                  {x}
-                </button>
-              ))}
-            </div>
-          </section>
+        {!!thread.length && (
+          <button
+            className="chat-clear"
+            aria-label="Очистить чат"
+            disabled={busy}
+            onClick={() => confirm(!clear)}
+          >
+            <Trash2 size={17} />
+          </button>
+        )}
+      </header>
+      {clear && (
+        <div className="clear-prompt row">
+          Очистить историю?
+          <button
+            onClick={() => {
+              save([]);
+              confirm(false);
+              fail("");
+              set("");
+            }}
+          >
+            Очистить
+          </button>
+          <button onClick={() => confirm(false)}>Отмена</button>
         </div>
       )}
-      <small>
-        {live
-          ? "Для подбора модель может получить пожелания и вкусы, для поиска по библиотеке — вопрос. Не вводи личные данные."
-          : "В демо я отвечаю по библиотеке и подбираю вкусы по каталогу."}
-      </small>
+      <div
+        className="chat-log"
+        role="log"
+        aria-label="Диалог с сомелье"
+        ref={log}
+      >
+        <div className="dialog-turn">
+          <div className="bubble welcome">
+            <Photo n={7} />
+            <b>Привет, {data.me.name.split(" ")[0]}!</b>
+            <p>
+              Я сомелье «Магмы». Что тебе сегодня по вкусу? Можешь описать
+              настроение или спросить, например, чем фанел отличается от турки.
+            </p>
+          </div>
+        </div>
+        {thread.map((turn, i) => (
+          <div className="dialog-turn" key={i + "-" + turn.q}>
+            <div className="bubble outgoing">{turn.q}</div>
+            <div className="bubble">
+              <Answer answer={turn.answer} edit={edit} />
+            </div>
+          </div>
+        ))}
+        {pending && (
+          <div className="dialog-turn">
+            <div className="bubble outgoing">{pending}</div>
+            <div className="bubble dots-typing">Подбираю ответ…</div>
+          </div>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </div>
+      <section className="composer">
+        {!!picks.length && (
+          <div className="quick-replies" key={thread.length}>
+            {picks.map((text) => (
+              <button key={text} disabled={busy} onClick={() => ask(text)}>
+                {text === "Удиви меня" && <Sparkles size={14} />}
+                {text}
+              </button>
+            ))}
+          </div>
+        )}
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ask(q);
+          }}
+        >
+          <input
+            aria-label="Вопрос или пожелания"
+            autoComplete="off"
+            value={q}
+            onChange={(e) => set(e.target.value)}
+            placeholder="Написать сомелье…"
+            maxLength={220}
+            enterKeyHint="send"
+            disabled={busy}
+          />
+          <button aria-label="Отправить" disabled={!q.trim() || busy}>
+            <ArrowUp size={23} />
+          </button>
+        </form>
+        {live && (
+          <small>
+            Вопрос или вкусы могут передаваться модели. Не вводите личные
+            данные.
+          </small>
+        )}
+      </section>
+      <dialog className="bookcase" ref={modal}>
+        <div className="split">
+          <h3>Библиотека</h3>
+          <button
+            className="circle"
+            aria-label="Закрыть библиотеку"
+            onClick={() => modal.current?.close()}
+          >
+            <X size={19} />
+          </button>
+        </div>
+        <small>Выберите вопрос, и я отвечу в чате</small>
+        {groups.map((group) => (
+          <details key={group}>
+            <summary>{group}</summary>
+            {topics
+              .filter((id) => library[id].category === group)
+              .map((id) => (
+                <button key={id} onClick={() => choose(id)}>
+                  {library[id].title}
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+          </details>
+        ))}
+      </dialog>
     </div>
   );
 }

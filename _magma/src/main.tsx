@@ -11,13 +11,15 @@ import {
 } from "lucide-react";
 import { type View, type Action, type Mix, initial } from "./domain";
 import { tg, useButtons, live } from "./telegram";
-import { request, message } from "./api";
+import { request, message, demoKey } from "./api";
 import { Title } from "./ui";
 import { Home } from "./Home";
 import { CRM } from "./CRM";
 import { Builder, Profile, Present } from "./Guest";
 import Reserve from "./Reserve";
 import "./style.css";
+import { Club } from "./Club";
+import "./club.css";
 const Sommelier = lazy(() => import("./Sommelier"));
 const names = {
   home: "Главная",
@@ -26,6 +28,8 @@ const names = {
   ai: "AI-сомелье",
   profile: "Мой профиль",
   gift: "Подарок",
+  club: "Карта лояльности",
+  wheel: "Колесо фортуны",
   crm: "CRM · Гости",
 };
 export type Page = keyof typeof names;
@@ -38,13 +42,17 @@ const nav = [
 ] as const;
 function App() {
   const [page, set] = useState<Page>(
-      new URLSearchParams(location.search).has("sommelier")
-        ? "ai"
-        : new URLSearchParams(location.search).has("booking")
-          ? "reserve"
-          : new URLSearchParams(location.search).has("builder")
-            ? "mix"
-            : "home",
+      new URLSearchParams(location.search).has("wheel")
+        ? "wheel"
+        : new URLSearchParams(location.search).has("club")
+          ? "club"
+          : new URLSearchParams(location.search).has("sommelier")
+            ? "ai"
+            : new URLSearchParams(location.search).has("booking")
+              ? "reserve"
+              : new URLSearchParams(location.search).has("builder")
+                ? "mix"
+                : "home",
     ),
     [data, show] = useState<View>(),
     [loading, busy] = useState(false),
@@ -81,6 +89,8 @@ function App() {
             status: "Статус обновлён",
             gift: "Подарок добавлен",
             redeem: "Чай выдан",
+            spin: "",
+            claim: "Приз выдан",
             mix: "Микс сохранён",
           }[a.type],
         );
@@ -88,7 +98,7 @@ function App() {
     } catch (e) {
       if (n === version.current) {
         fail(message(e));
-        if (a.type === "reserve") {
+        if (a.type === "reserve" || a.type === "claim" || a.type === "spin") {
           try {
             show(await request({ type: "view" }));
           } catch {
@@ -109,7 +119,14 @@ function App() {
     const timer = setInterval(() => {
       if (!document.hidden && live) send({ type: "view" });
     }, 30000);
-    return () => clearInterval(timer);
+    const sync = (e: StorageEvent) => {
+      if (!live && e.key === demoKey) send({ type: "view" });
+    };
+    window.addEventListener("storage", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("storage", sync);
+    };
   }, []);
   useEffect(() => {
     const timer = setTimeout(() => notify(""), 3000);
@@ -125,10 +142,16 @@ function App() {
     set(p);
     fail("");
     window.scrollTo(0, 0);
-    if (p === "crm" || p === "reserve" || p === "profile")
+    if (
+      p === "club" ||
+      p === "wheel" ||
+      p === "crm" ||
+      p === "reserve" ||
+      p === "profile"
+    )
       send({ type: "view" });
   }
-  const back = () => go("home");
+  const back = () => go(page === "wheel" ? "club" : "home");
   const book = (r?: number) => {
     zone(r);
     attach(undefined);
@@ -186,7 +209,10 @@ function App() {
               onClick={() => go("gift")}
             >
               <Gift size={20} />
-              {!data.me.used && <i />}
+              {!data.me.used &&
+                !data.bookings.some(
+                  (b) => b.user === data.me.id && b.status === "done",
+                ) && <i />}
             </button>
             <button
               className="circle avatar"
@@ -239,9 +265,13 @@ function App() {
           <Profile
             {...props}
             {...{ edit, book }}
+            club={() => go("club")}
             gift={() => go("gift")}
             crm={() => go("crm")}
           />
+        )}
+        {(page === "club" || page === "wheel") && (
+          <Club {...props} wheel={page === "wheel"} go={go} />
         )}
         {page === "gift" && <Present {...props} />}
         {page === "crm" && data.admin && <CRM {...props} />}

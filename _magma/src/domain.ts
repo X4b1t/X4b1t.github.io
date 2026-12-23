@@ -1,3 +1,10 @@
+import {
+  bonusCode,
+  credit,
+  drawReward,
+  membership,
+  type Reward,
+} from "./loyalty";
 import { z } from "zod";
 export const rooms = ["Основной зал", "VIP-зона", "У бара"];
 export const tables = [4, 4, 6, 2, 6, 8, 2, 4].map((capacity, i) => ({
@@ -134,6 +141,8 @@ export type Guest = {
   mixes: Mix[];
   code?: string;
   used?: boolean;
+  card?: string;
+  rewards?: Reward[];
   note?: string;
 };
 export type Slot = { time: number; table: number };
@@ -152,6 +161,10 @@ const id = z.string().min(1).max(64);
 export const schema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("view") }),
   z.object({ type: z.literal("gift") }),
+  z
+    .object({ type: z.literal("spin"), turn: z.number().int().nonnegative() })
+    .strict(),
+  z.object({ type: z.literal("claim"), id, code: id }).strict(),
   z.object({ type: z.literal("mix"), mix: recipe }),
   z.object({
     type: z.literal("reserve"),
@@ -191,6 +204,22 @@ export function transact(
   if (!me) {
     me = { id: user.id, name: user.name, mixes: [] };
     state.guests.push(me);
+  }
+  me.card ??= bonusCode("C");
+  credit(me, state.bookings, now);
+  if (a.type === "spin") {
+    const { turns, available } = membership(me, state.bookings);
+    requireRule(a.turn === turns, "Вращение уже учтено. Обновили карту.");
+    requireRule(available > 0, "Следующее вращение откроется после визита");
+    (me.rewards ??= []).unshift(drawReward(now));
+  }
+  if (a.type === "claim") {
+    requireRule(user.admin, "Нужны права администратора");
+    const r = state.guests
+      .find((g) => g.id === a.id)
+      ?.rewards?.find((x) => x.code === a.code);
+    requireRule(r && !r.redeemed, "Приз уже выдан или код неверный");
+    r.redeemed = now;
   }
   const save = (m: Mix) => {
     me.mixes = [
@@ -256,6 +285,11 @@ export function transact(
       "Статус уже изменился",
     );
     b.status = a.status;
+    if (b.status === "done") {
+      const guest = state.guests.find((g) => g.id === b.user);
+      requireRule(guest, "Гость не найден");
+      credit(guest, state.bookings, now);
+    }
   }
   if (a.type === "note" || a.type === "redeem") {
     const g = state.guests.find((x) => x.id === a.id);

@@ -38,12 +38,22 @@ export function openStore(path: string) {
             actor.id,
             Date.now() - 7200000,
           );
-      const fresh = !guests.some((g) => g.id === actor.id);
+      const before = guests.find((g) => g.id === actor.id);
+      const fresh = !before?.card;
+      const prior = before?.rewards?.length;
+      const completedGuest =
+        action.type === "status" && action.status === "done"
+          ? bookings.find((b) => b.id === action.id)?.user
+          : undefined;
       const result = transact({ guests, bookings }, actor, action);
       for (const g of guests)
         if (
-          (g.id === actor.id && (fresh || action.type !== "view")) ||
-          ((action.type === "note" || action.type === "redeem") &&
+          (g.id === actor.id &&
+            (fresh || prior !== g.rewards?.length || action.type !== "view")) ||
+          g.id === completedGuest ||
+          ((action.type === "note" ||
+            action.type === "claim" ||
+            action.type === "redeem") &&
             g.id === action.id)
         )
           putGuest.run(g.id, JSON.stringify(g));

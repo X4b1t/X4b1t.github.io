@@ -1,3 +1,4 @@
+import { membership, target } from "./loyalty";
 import { useState } from "react";
 import {
   details,
@@ -15,6 +16,8 @@ const tabs = ["Все", "Брони", "В зале", "Подарки"] as const;
 function RecordPanel({ g, data, send, loading }: { g: Guest } & Common) {
   const [note, set] = useState(g.note ?? ""),
     [confirm, ask] = useState(false);
+  const [chosen, confirmPrize] = useState("");
+  const { progress, rewards, available } = membership(g, data.bookings);
   const visits = data.bookings.filter((b) => b.user === g.id);
   const expired = visits.some((b) => b.status === "done");
   const tastes = g.mixes.flatMap((x) => x.flavors);
@@ -31,6 +34,47 @@ function RecordPanel({ g, data, send, loading }: { g: Guest } & Common) {
           ID {g.id} · Визитов —{" "}
           {visits.filter((b) => b.status === "done").length}
         </small>
+      </div>
+      <div className="crm-club">
+        <h3>Карта лояльности</h3>
+        <small>
+          {g.card ?? "Карта появится при входе"} · Отметки {progress}/{target} ·
+          Вращения {available}
+        </small>
+        {rewards.map((r) => (
+          <div className="club-prize" key={r.code}>
+            <div>
+              <b>{r.title}</b>
+              <small>{r.code}</small>
+            </div>
+            {r.redeemed ? (
+              <small>Выдано · {day(r.redeemed)}</small>
+            ) : chosen === r.code ? (
+              <>
+                <button
+                  className="link"
+                  disabled={loading}
+                  onClick={() =>
+                    send({ type: "claim", id: g.id, code: r.code })
+                  }
+                >
+                  Подтвердить приз
+                </button>
+                <button className="link" onClick={() => confirmPrize("")}>
+                  Назад
+                </button>
+              </>
+            ) : (
+              <button
+                className="link"
+                disabled={loading}
+                onClick={() => confirmPrize(r.code)}
+              >
+                Выдать приз
+              </button>
+            )}
+          </div>
+        ))}
       </div>
       <strong>Предпочтения</strong>
       <p>{hits.slice(0, 5).join(" · ") || "Вкусы пока неизвестны"}</p>
@@ -109,7 +153,11 @@ export function CRM(props: Common) {
         " " +
         g.id +
         " " +
-        (g.code ?? "") +
+        [
+          g.code,
+          g.card,
+          ...(g.rewards ?? []).map((r) => r.code + " " + r.title),
+        ].join(" ") +
         " " +
         g.mixes.flatMap((m) => [...m.flavors, details(m)]).join(" ")
       )
@@ -117,9 +165,10 @@ export function CRM(props: Common) {
         .includes(q.toLowerCase().trim()) &&
       (tab === "Все" ||
         (tab === "Подарки"
-          ? g.code &&
-            !g.used &&
-            !bookings.some((b) => b.user === g.id && b.status === "done")
+          ? g.rewards?.some((r) => !r.redeemed) ||
+            (g.code &&
+              !g.used &&
+              !bookings.some((b) => b.user === g.id && b.status === "done"))
           : bookings.some(
               (b) =>
                 b.user === g.id &&

@@ -1,0 +1,415 @@
+.club-links,
+.club-grid,
+.wheel-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.club-links {
+  margin-top: 18px;
+}
+.club-links button,
+.my-club,
+.wheel-link {
+  border: 1px solid #ffffff1f;
+  background:
+    radial-gradient(ellipse at right bottom, #692040, transparent 82%),
+    linear-gradient(120deg, #291523, #381431);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 20px;
+  text-align: left;
+  padding: 22px 25px;
+  color: white;
+  justify-content: flex-start;
+}
+.club-links button {
+  min-height: 113px;
+}
+.club-links .membership,
+.my-club {
+  background:
+    radial-gradient(ellipse at right bottom, #552557, transparent 82%),
+    linear-gradient(112deg, #21162f, #271333);
+}
+.club-links b {
+  font-size: 21px;
+  letter-spacing: -0.035em;
+}
+.club-links small,
+.my-club small,
+.wheel-link small,
+.loyalty-card small {
+  color: #e7d7e6;
+  margin-top: 4px;
+}
+.club-links .fortune,
+.little-card {
+  position: absolute;
+  z-index: -1;
+  right: 6%;
+  top: 19%;
+  width: 139px;
+  transform: rotate(14deg);
+  box-sizing: border-box;
+}
+.little-card {
+  aspect-ratio: 1.56;
+  transform: rotate(-14deg);
+  border-radius: 12px;
+  padding: 10px;
+  background:
+    radial-gradient(ellipse at 85% 80%, #f27da0, transparent 60%),
+    linear-gradient(130deg, #3a2568, #9f399d, #ff4993);
+  border: 1px solid #f9acd982;
+  box-shadow: 0 0 35px #ff388443;
+}
+.little-card img {
+  width: 36%;
+  display: block;
+  margin-bottom: 9%;
+  filter: grayscale(1) brightness(2);
+}
+.little-card i {
+  display: inline-block;
+  margin: 0 2%;
+  width: 11%;
+  aspect-ratio: 1;
+  border-radius: 100%;
+  background: #ffe8da;
+}
+.little-card i:last-child {
+  background: none;
+  border: 1px solid #ffebff9c;
+}
+.my-club,
+.wheel-link {
+  padding: 16px;
+  gap: 13px;
+}
+.my-club span,
+.wheel-link > div:not(.fortune) {
+  flex: 1;
+}
+.wheel-link .mini {
+  width: 62px;
+}
+.club {
+  max-width: 1000px;
+  margin: auto;
+}
+.loyalty-card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  position: relative;
+  isolation: isolate;
+  color: #fff;
+  background:
+    radial-gradient(ellipse at 66% -10%, #ac296f, transparent 74%),
+    linear-gradient(130deg, #3c1f57, #260f2b 70%, #773873);
+  border-radius: 23px;
+  padding: clamp(20px, 3vw, 30px);
+  border: 1px solid #efa7d058;
+  overflow: hidden;
+  box-shadow: 0 16px 32px #15031b21;
+}
+.loyalty-card:before {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: repeating-radial-gradient(
+    ellipse at 104% 108%,
+    transparent 0 8px,
+    #ffc5e232 8.3px 9px,
+    transparent 9.2px 15px
+  );
+  transform: rotate(-16deg);
+  z-index: -1;
+  mask-image: linear-gradient(70deg, transparent 43%, black);
+}
+.wordmark {
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  letter-spacing: 0.19em;
+  font-size: 13px;
+}
+.wordmark img {
+  width: 39px;
+  filter: grayscale(1) brightness(2);
+}
+.loyalty-card strong {
+  font-size: 24px;
+}
+.loyalty-card small,
+.reward-code,
+.club-prize strong {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.055em;
+}
+.stamps {
+  display: flex;
+  justify-content: space-between;
+}
+.stamps span,
+.club-empty > svg {
+  display: grid;
+  place-items: center;
+  width: 15%;
+  max-width: 56px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px dashed #f7bcd19c;
+  background: #13061150;
+  color: #fbd7eb;
+  font-weight: 700;
+}
+.stamps span:last-child,
+.club-empty > svg {
+  background: #ff4b9736;
+  color: #ff93c8;
+  border: 1px solid #ff78b696;
+}
+.stamps .punched {
+  background: #ffebd7;
+  color: #881b57;
+  border: 0;
+}
+.club-rule,
+.wheel-meta p,
+.club-empty p {
+  color: var(--muted);
+  line-height: 1.65;
+  font-size: 15px;
+}
+.club-grid {
+  align-items: start;
+  gap: 26px;
+}
+.club-tabs {
+  display: flex;
+  gap: 8px;
+}
+.club-tabs button {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+.club-empty {
+  text-align: center;
+  padding: 18px 0;
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+}
+.club-empty > svg {
+  width: 56px;
+  height: 56px;
+  padding: 14px;
+  color: var(--pink);
+}
+.club-prize {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--soft);
+  border-radius: 15px;
+  padding: 16px;
+}
+.club-prize svg,
+.club-prize strong,
+.club-prize span {
+  color: var(--pink);
+}
+.club-prize div {
+  flex: 1;
+  min-width: 145px;
+}
+.club-prize strong {
+  font-size: 15px;
+}
+details .club-prize {
+  margin-top: 10px;
+}
+.demo-club {
+  text-align: center;
+  margin-top: 20px;
+}
+.wheel-page {
+  overflow: hidden;
+  align-items: center;
+  gap: clamp(18px, 4vw, 55px);
+  background:
+    radial-gradient(ellipse at 22% 50%, #cb297924, transparent 56%),
+    var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 27px;
+  padding: clamp(22px, 4vw, 56px);
+}
+.wheel-meta,
+.club-grid > section {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stage-wheel {
+  padding: 5% 0 0;
+  max-width: 445px;
+  width: 100%;
+  margin: auto;
+}
+.fortune {
+  border-radius: 100%;
+  position: relative;
+  flex: none;
+  background: linear-gradient(140deg, #f4bea4, #911e57 52%, #ffc489);
+  padding: 3px;
+  box-shadow:
+    0 0 48px #ff369343,
+    0 15px 40px #0c071399;
+  aspect-ratio: 1;
+}
+.fortune > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transition: transform 3.5s cubic-bezier(0.12, 0.74, 0.12, 1);
+}
+.hub {
+  position: absolute;
+  inset: 38%;
+  border: 2px solid #ffcc96;
+  background: linear-gradient(145deg, #451839, #180e24);
+  border-radius: 50%;
+  box-shadow: 0 3px 13px #180818bf;
+  display: grid;
+  place-items: center;
+}
+.hub img {
+  width: 72%;
+}
+.needle {
+  position: absolute;
+  left: 45%;
+  width: 10%;
+  height: 13%;
+  top: -4%;
+  background: linear-gradient(90deg, #df9068, #fff8bd, #ffae72);
+  clip-path: polygon(0 0, 100% 0, 93% 38%, 50% 100%, 7% 38%);
+  border-radius: 28%;
+}
+.wheel-meta h2 {
+  margin: 8px 0 10px;
+  line-height: 1.13;
+  font-size: clamp(24px, 3vw, 35px);
+}
+.eyebrow {
+  color: var(--pink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+}
+.reward-code {
+  display: block;
+  color: var(--pink);
+  margin-bottom: 10px;
+}
+.wheel-meta details {
+  font-size: 14px;
+}
+.wheel-meta details p {
+  margin-top: 10px;
+}
+@media (max-width: 900px) {
+  .club-links b {
+    font-size: 17px;
+  }
+  .club-links button {
+    padding: 15px;
+  }
+  .club-links .fortune,
+  .little-card {
+    width: 106px;
+    right: 3%;
+    top: 28%;
+  }
+}
+@media (max-width: 700px) {
+  .club-grid,
+  .wheel-page {
+    grid-template-columns: 100%;
+  }
+  .club-links {
+    margin-top: 10px;
+    gap: 10px;
+  }
+  .club-links button {
+    align-items: flex-start;
+    min-height: 113px;
+    padding: 13px 5px 10px 13px;
+    border-radius: 17px;
+  }
+  .club-links b {
+    font-size: clamp(13px, 3.85vw, 17px);
+  }
+  .club-links small {
+    font-size: 11px;
+    margin-top: 2px;
+  }
+  .club-links .fortune,
+  .little-card {
+    top: 55%;
+    width: 88px;
+    right: 8%;
+  }
+  .little-card {
+    top: 58%;
+    padding: 6px;
+    border-radius: 8px;
+  }
+  .wheel-page {
+    padding: 14px 16px 20px;
+    gap: 16px;
+    text-align: center;
+    background:
+      radial-gradient(ellipse at 50% 25%, #cb29792d, transparent 59%),
+      var(--paper);
+  }
+  .stage-wheel {
+    width: min(100%, 38dvh, 355px);
+  }
+  .wheel-meta.stack {
+    gap: 12px;
+  }
+  .wheel-meta p {
+    font-size: 14px;
+    line-height: 1.45;
+  }
+  .wheel-meta h2 {
+    font-size: 23px;
+    margin: 5px 0;
+  }
+  .loyalty-card {
+    gap: 16px;
+  }
+  .club-grid {
+    gap: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fortune > svg {
+    transition: none;
+  }
+}
+.crm-club .club-prize,
+.crm-club > small {
+  margin-top: 9px;
+}
+.crm-club .club-prize {
+  padding: 12px;
+}

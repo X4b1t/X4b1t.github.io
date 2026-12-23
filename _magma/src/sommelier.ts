@@ -12,7 +12,7 @@ const profiles = [
   ["грейп", "горь", "цитрус", "кисл"],
   ["вишн", "кисл", "ягод"],
   ["груш", "фрукт", "десерт"],
-  ["лед", "прохлад", "холод", "свеж"],
+  ["лед", "льда", "прохлад", "холод", "свеж"],
 ];
 export function suggest(query: string, history: Mix[]): Suggestion {
   const q = query.toLowerCase().replaceAll("ё", "е");
